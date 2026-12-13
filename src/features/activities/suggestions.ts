@@ -14,6 +14,9 @@ const aliases: Record<string, string[]> = {
   occupation_backend: ["back end", "backend"],
   occupation_frontend: ["front end", "frontend"],
   occupation_software_engineer: [
+    "fullstack",
+    "full stack",
+    "software developer",
     "software engineer",
     "développeur logiciel",
     "développeuse logicielle",

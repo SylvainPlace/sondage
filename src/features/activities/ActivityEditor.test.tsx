@@ -8,6 +8,19 @@ import ActivityEditor from "./ActivityEditor";
 describe("ActivityEditor taxonomy selection", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it.each(["Developpeur Fullstack", "Développeuse full-stack", "Senior Full Stack Developer"])(
+    "suggests software engineering without rewriting %s",
+    async (title) => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(activityPayload())));
+      render(<ActivityEditor />);
+      const input = await screen.findByLabelText(/Intitulé de poste/);
+      fireEvent.change(input, { target: { value: title } });
+      expect(input).toHaveValue(title);
+      expect(screen.getByLabelText("Domaine professionnel")).toHaveValue("domain_software");
+      expect(screen.getByLabelText("Métier")).toHaveValue("occupation_software_engineer");
+    },
+  );
+
   it("suggests editable categories, records remote days once and explains a rejected save", async () => {
     const payload = activityPayload();
     payload.options.benefits.push({
@@ -461,6 +474,7 @@ function activityPayload() {
           id: "domain_software",
           label: "Ingénierie logicielle",
           occupations: [
+            { id: "occupation_software_engineer", label: "Ingénieur logiciel" },
             { id: "occupation_backend", label: "Développeur backend" },
             { id: "occupation_software_other", label: "Autre" },
           ],
