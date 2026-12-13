@@ -236,6 +236,42 @@ describe("StatisticsExplorer", () => {
     expect(within(benefits).queryByText(/63.*000/)).not.toBeInTheDocument();
   });
 
+  it("restores comparison on refresh and falls back to history when the group shrinks", async () => {
+    vi.stubEnv("NEXT_PUBLIC_ISOLATED_BETA", "true");
+    let available = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === "/api/taxonomies") return Response.json(taxonomies());
+        const { period } = JSON.parse(String(init?.body));
+        if (period === "historical")
+          return Response.json({
+            mode: "historical_only",
+            currentAvailable: available,
+            historical: statistics().historical,
+            facets: {},
+          });
+        return Response.json(
+          available ? statistics() : { current: { suppressed: true }, facets: {} },
+        );
+      }),
+    );
+    render(<StatisticsExplorer />);
+    await screen.findByText("Estimation historique");
+    expect(screen.queryByText("Comparer les périodes")).toBeNull();
+    available = true;
+    fireEvent(document, new Event("visibilitychange"));
+    await screen.findByText("Comparer les périodes");
+    const period = screen.getByLabelText("Période observée");
+    fireEvent.change(period, { target: { value: "current_and_historical" } });
+    await screen.findByText("Évolution");
+    available = false;
+    fireEvent(document, new Event("visibilitychange"));
+    await screen.findByText("Estimation historique");
+    expect(period).toHaveValue("historical");
+    expect(screen.queryByText("Comparer les périodes")).toBeNull();
+  });
+
   it("replaces every value and chart when the current segment is masked", async () => {
     vi.stubGlobal(
       "fetch",
@@ -253,6 +289,8 @@ describe("StatisticsExplorer", () => {
     );
     render(<StatisticsExplorer />);
 
+    await screen.findByText("Estimation historique");
+    fireEvent.change(screen.getByLabelText("Période observée"), { target: { value: "current" } });
     expect(
       await screen.findByRole("heading", { name: /moins de 3 alumni correspondent/i }),
     ).toBeVisible();

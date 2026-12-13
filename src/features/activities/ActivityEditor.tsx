@@ -913,8 +913,7 @@ export default function ActivityEditor() {
           </div>
 
           {!snapshotActivityId && (
-            <fieldset>
-              <legend>Le rôle</legend>
+            <fieldset aria-label="Poste et organisation">
               <div className={styles.fieldGrid}>
                 <Field label="Relation de travail" error={fieldErrors.employmentRelation}>
                   <select

@@ -135,6 +135,7 @@ export function createStatisticsHandler(dependencies: StatisticsDependencies) {
     if (body.period === "historical") {
       return json({
         mode: "historical_only",
+        currentAvailable: latestByAccount.length >= 3,
         historical: {
           estimated: true,
           sampleSize: historicalRows.length,

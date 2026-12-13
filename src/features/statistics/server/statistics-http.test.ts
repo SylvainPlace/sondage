@@ -389,6 +389,7 @@ describe("POST /api/statistics", () => {
 
     expect(body).toEqual({
       mode: "historical_only",
+      currentAvailable: false,
       historical: {
         estimated: true,
         sampleSize: 3,
@@ -398,6 +399,16 @@ describe("POST /api/statistics", () => {
       facets: {},
     });
     expect(body).not.toHaveProperty("current");
+    await seedCurrentAlumni(1, 3);
+    const available = await createStatisticsHandler(dependencies())(
+      statisticsRequest({
+        dimensions: [],
+        measures: ["fixed_compensation"],
+        period: "historical",
+        filters: { domainCategoryIds: ["domain_software"] },
+      }),
+    );
+    expect(await available.json()).toMatchObject({ currentAvailable: true });
   });
 
   it("returns current aggregates without historical values when requested", async () => {

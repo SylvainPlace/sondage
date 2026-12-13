@@ -22,6 +22,7 @@ interface Aggregate {
 }
 
 interface StatisticsResult {
+  currentAvailable?: boolean;
   mode: "historical_only" | "mixed_limited" | "current_primary";
   warning?: string;
   current?: {
@@ -112,6 +113,7 @@ export default function StatisticsExplorer({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const canCompare = result?.currentAvailable ?? result?.current?.suppressed === false;
 
   const activeDefinition = tabs.find((tab) => tab.key === activeTab) ?? tabs[0]!;
   const occupations = useMemo(() => {
@@ -156,33 +158,52 @@ export default function StatisticsExplorer({
     setLoading(true);
     setError("");
     const apiFilters = toApiFilters(filters);
-    void fetch("/api/statistics", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        dimensions: activeDefinition.dimension ? [activeDefinition.dimension] : [],
-        measures: ["fixed_compensation", "total_compensation", "evolution"],
-        period,
-        filters: apiFilters,
-      }),
-    })
-      .then(async (response) => {
-        if (response.status === 401) {
-          window.location.assign("/");
-          return;
-        }
-        if (!response.ok) throw new Error("statistics_unavailable");
-        const payload = (await response.json()) as StatisticsResult;
-        if (active) setResult(payload);
+    let pending = false;
+    const refresh = (background = true) => {
+      if (pending || (background && document.hidden)) return;
+      pending = true;
+      void fetch("/api/statistics", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          dimensions: activeDefinition.dimension ? [activeDefinition.dimension] : [],
+          measures: ["fixed_compensation", "total_compensation", "evolution"],
+          period,
+          filters: apiFilters,
+        }),
       })
-      .catch(() => {
-        if (active) setError("Les statistiques n’ont pas pu être chargées.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+        .then(async (response) => {
+          if (response.status === 401) {
+            window.location.assign("/");
+            return;
+          }
+          if (!response.ok) throw new Error("statistics_unavailable");
+          const payload = (await response.json()) as StatisticsResult;
+          if (!active) return;
+          if (period === "current_and_historical" && payload.current?.suppressed) {
+            setResult(null);
+            setPeriod("historical");
+            return;
+          }
+          setError("");
+          setResult(payload);
+        })
+        .catch(() => {
+          if (active && !background) setError("Les statistiques n’ont pas pu être chargées.");
+        })
+        .finally(() => {
+          pending = false;
+          if (active) setLoading(false);
+        });
+    };
+    refresh(false);
+    const refreshVisible = () => refresh();
+    const timer = window.setInterval(refreshVisible, 60_000);
+    document.addEventListener("visibilitychange", refreshVisible);
     return () => {
       active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
     };
   }, [activeDefinition.dimension, filters, period]);
 
@@ -254,12 +275,12 @@ export default function StatisticsExplorer({
             <label htmlFor="period">Période observée</label>
             <select
               id="period"
-              value={period}
+              value={period === "current_and_historical" && !canCompare ? "historical" : period}
               onChange={(event) => setPeriod(event.target.value as Period)}
             >
               <option value="current">Situations actuelles</option>
               <option value="historical">Historique</option>
-              <option value="current_and_historical">Comparer les périodes</option>
+              {canCompare && <option value="current_and_historical">Comparer les périodes</option>}
             </select>
           </div>
         </section>
