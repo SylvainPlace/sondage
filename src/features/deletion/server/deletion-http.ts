@@ -65,7 +65,6 @@ export function createDeletionHandler(dependencies: DeletionDependencies) {
     }
     if (request.method === "GET" && pathname === "/api/admin/deletion-requests") {
       if (session.role !== "admin") return forbidden();
-      if (!isRecentAuthentication(session.authenticatedAt, now())) return reauthRequired();
       const result = await dependencies.db
         .prepare(
           `SELECT id, account_id, requested_at, due_at, status, processed_at,
@@ -79,7 +78,11 @@ export function createDeletionHandler(dependencies: DeletionDependencies) {
     if (!(await validCsrf(request, cookies, session.csrfTokenHash, dependencies.sessionPepper))) {
       return Response.json({ error: { code: "csrf_failed" } }, { status: 403 });
     }
-    if (!isRecentAuthentication(session.authenticatedAt, now())) return reauthRequired();
+    if (
+      pathname === "/api/deletion-request" &&
+      !isRecentAuthentication(session.authenticatedAt, now())
+    )
+      return reauthRequired();
 
     if (request.method === "POST" && pathname === "/api/deletion-request") {
       const existing = await findCurrentRequest(dependencies.db, session.accountId);

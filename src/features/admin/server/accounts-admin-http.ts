@@ -4,7 +4,6 @@ import { AccountRepository } from "@/features/accounts/server/account-repository
 import { normalizeEmail } from "@/features/accounts/server/account";
 import { SessionRepository } from "@/features/accounts/server/session-repository";
 import { authenticateSession } from "@/features/accounts/server/session-service";
-import { isRecentAuthentication } from "@/features/auth/server/reauthentication-http";
 import { hashOpaqueToken } from "@/lib/security/opaque-token";
 import type { EmailProvider, IdentityProvider } from "@/lib/services/external-services";
 
@@ -52,7 +51,6 @@ export function createAccountsAdminHandler(dependencies: AccountsAdminDependenci
     );
     if (!session) return unauthorized();
     if (session.role !== "admin") return forbidden();
-    if (!isRecentAuthentication(session.authenticatedAt, now())) return reauthenticationRequired();
 
     const pathname = new URL(request.url).pathname;
     if (request.method === "GET" && pathname === "/api/admin/accounts") {
@@ -503,8 +501,4 @@ function unauthorized(): Response {
 
 function forbidden(): Response {
   return Response.json({ error: { code: "admin_required" } }, { status: 403 });
-}
-
-function reauthenticationRequired(): Response {
-  return Response.json({ error: { code: "reauthentication_required" } }, { status: 428 });
 }

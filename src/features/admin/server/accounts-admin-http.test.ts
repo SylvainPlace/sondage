@@ -22,14 +22,14 @@ describe("administration des comptes", () => {
     adminSession = await issueSession(new SessionRepository(database.db), {
       accountId: "account_admin",
       pepper: "session-pepper",
-      now: new Date("2026-09-21T09:55:00.000Z"),
-      authenticatedAt: new Date("2026-09-21T09:55:00.000Z"),
+      now: new Date("2026-09-21T09:00:00.000Z"),
+      authenticatedAt: new Date("2026-09-21T09:00:00.000Z"),
     });
   });
 
   afterEach(async () => database.dispose());
 
-  it("lists access states for a recently reauthenticated administrator without career data", async () => {
+  it("lists access states for a signed-in administrator without career data", async () => {
     const handler = createAccountsAdminHandler(dependencies());
 
     const response = await handler(adminRequest("GET", "/api/admin/accounts"));
@@ -57,12 +57,12 @@ describe("administration des comptes", () => {
     );
   });
 
-  it("rejects an alumni and an administrator whose reauthentication is too old", async () => {
+  it("rejects alumni and accepts a valid older administrator session", async () => {
     const alumniSession = await issueSession(new SessionRepository(database.db), {
       accountId: "account_alice",
       pepper: "session-pepper",
-      now: new Date("2026-09-21T09:55:00.000Z"),
-      authenticatedAt: new Date("2026-09-21T09:55:00.000Z"),
+      now: new Date("2026-09-21T09:00:00.000Z"),
+      authenticatedAt: new Date("2026-09-21T09:00:00.000Z"),
     });
     const oldAdminSession = await issueSession(new SessionRepository(database.db), {
       accountId: "account_admin",
@@ -73,7 +73,7 @@ describe("administration des comptes", () => {
     const handler = createAccountsAdminHandler(dependencies());
 
     expect((await handler(sessionRequest(alumniSession))).status).toBe(403);
-    expect((await handler(sessionRequest(oldAdminSession))).status).toBe(428);
+    expect((await handler(sessionRequest(oldAdminSession))).status).toBe(200);
   });
 
   it("imports a normalized whitelist idempotently with counters, anomalies and an audit event", async () => {

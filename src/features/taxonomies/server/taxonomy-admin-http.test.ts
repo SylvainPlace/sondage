@@ -254,7 +254,7 @@ describe("administration des taxonomies", () => {
     );
   });
 
-  it("requires the administrator role and recent reauthentication", async () => {
+  it("requires a valid administrator session", async () => {
     const alumni = await issueSession(new SessionRepository(database.db), {
       accountId: "account_alice",
       pepper: "session-pepper",
@@ -273,7 +273,7 @@ describe("administration des taxonomies", () => {
       403,
     );
     expect((await handler(sessionRequest(staleAdmin, "GET", "/api/admin/taxonomies"))).status).toBe(
-      428,
+      200,
     );
   });
 

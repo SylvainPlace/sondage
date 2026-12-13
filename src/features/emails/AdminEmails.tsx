@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
-import { useAdminFetch } from "@/features/admin/AdminSession";
+import { adminFetch } from "@/features/admin/adminFetch";
 
 import styles from "./AdminEmails.module.css";
 
@@ -54,7 +54,6 @@ const statusLabels: Record<string, string> = {
 };
 
 export default function AdminEmails() {
-  const adminFetch = useAdminFetch();
   const [overview, setOverview] = useState<Overview | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [scheduledAt, setScheduledAt] = useState("");
@@ -70,12 +69,7 @@ export default function AdminEmails() {
   async function reload() {
     try {
       const response = await adminFetch("/api/admin/emails");
-      if (!response.ok)
-        throw new Error(
-          response.status === 428
-            ? "Réauthentifiez-vous pour administrer les emails."
-            : "Accès administrateur requis.",
-        );
+      if (!response.ok) throw new Error("Accès administrateur requis.");
       setOverview((await response.json()) as Overview);
     } catch (caught) {
       setError(messageFrom(caught));

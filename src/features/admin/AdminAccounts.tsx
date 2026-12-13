@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
-import { useAdminFetch } from "@/features/admin/AdminSession";
+import { adminFetch } from "@/features/admin/adminFetch";
 
 import styles from "./AdminAccounts.module.css";
 
@@ -38,7 +38,6 @@ const statusLabels: Record<AccountStatus, string> = {
 };
 
 export default function AdminAccounts() {
-  const adminFetch = useAdminFetch();
   const [accounts, setAccounts] = useState<AdminAccount[]>([]);
   const [whitelist, setWhitelist] = useState("");
   const [report, setReport] = useState<ImportReport | null>(null);
@@ -52,8 +51,6 @@ export default function AdminAccounts() {
     let active = true;
     void adminFetch("/api/admin/accounts")
       .then(async (response) => {
-        if (response.status === 428)
-          throw new Error("Confirmez votre mot de passe avant d’administrer les accès.");
         if (!response.ok) throw new Error("Cette page est réservée aux administrateurs.");
         return (await response.json()) as { accounts: AdminAccount[] };
       })

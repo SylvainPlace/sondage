@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
-import { useAdminFetch } from "@/features/admin/AdminSession";
+import { adminFetch } from "@/features/admin/adminFetch";
 
 import styles from "./AdminTaxonomies.module.css";
 
@@ -60,7 +60,6 @@ const KIND_LABELS: Record<Kind, string> = {
 };
 
 export default function AdminTaxonomies() {
-  const adminFetch = useAdminFetch();
   const [kind, setKind] = useState<Kind>("occupation");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -81,11 +80,7 @@ export default function AdminTaxonomies() {
     try {
       const response = await adminFetch(`/api/admin/taxonomies?kind=${nextKind}&status=all`);
       if (!response.ok) {
-        throw new Error(
-          response.status === 428
-            ? "Une réauthentification récente est nécessaire."
-            : "Accès administrateur requis.",
-        );
+        throw new Error("Accès administrateur requis.");
       }
       setOverview((await response.json()) as Overview);
       setPreview(null);
@@ -364,7 +359,6 @@ function ProposalCard({
   index: number;
   onChanged: () => Promise<void>;
 }) {
-  const adminFetch = useAdminFetch();
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
   const [reason, setReason] = useState("");
   const [newLabel, setNewLabel] = useState("");
@@ -468,7 +462,6 @@ function CategoryEditor({
   domain?: string;
   onChanged: () => Promise<void>;
 }) {
-  const adminFetch = useAdminFetch();
   const [label, setLabel] = useState(category.label);
   const [alias, setAlias] = useState("");
   const [busy, setBusy] = useState(false);

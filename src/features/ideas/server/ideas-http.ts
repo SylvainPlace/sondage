@@ -2,7 +2,6 @@ import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types"
 
 import { SessionRepository } from "@/features/accounts/server/session-repository";
 import { authenticateSession } from "@/features/accounts/server/session-service";
-import { isRecentAuthentication } from "@/features/auth/server/reauthentication-http";
 import { hashOpaqueToken } from "@/lib/security/opaque-token";
 
 interface IdeasDependencies {
@@ -96,9 +95,6 @@ export function createIdeasHandler(dependencies: IdeasDependencies) {
 
     if (request.method === "POST" && pathname === "/api/admin/imports/ideas") {
       if (session.role !== "admin") return forbidden("admin_required");
-      if (!isRecentAuthentication(session.authenticatedAt, now())) {
-        return Response.json({ error: { code: "reauthentication_required" } }, { status: 428 });
-      }
       return migrateIdeas(
         request,
         dependencies.db,

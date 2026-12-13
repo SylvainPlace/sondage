@@ -2,7 +2,6 @@ import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types"
 
 import { SessionRepository } from "@/features/accounts/server/session-repository";
 import { authenticateSession } from "@/features/accounts/server/session-service";
-import { isRecentAuthentication } from "@/features/auth/server/reauthentication-http";
 import { hashOpaqueToken } from "@/lib/security/opaque-token";
 
 type TaxonomyKind = "domain" | "occupation" | "sector" | "benefit";
@@ -123,7 +122,6 @@ export function createTaxonomyAdminHandler(dependencies: TaxonomyAdminDependenci
     );
     if (!session) return unauthorized();
     if (session.role !== "admin") return forbidden();
-    if (!isRecentAuthentication(session.authenticatedAt, now())) return reauthenticationRequired();
 
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/api/admin/taxonomies") {
@@ -811,10 +809,6 @@ function unauthorized() {
 
 function forbidden() {
   return Response.json({ error: { code: "admin_required" } }, { status: 403 });
-}
-
-function reauthenticationRequired() {
-  return Response.json({ error: { code: "reauthentication_required" } }, { status: 428 });
 }
 
 function invalid(field: string) {

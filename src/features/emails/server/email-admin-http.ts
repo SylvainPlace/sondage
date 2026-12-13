@@ -2,7 +2,6 @@ import type { D1Database } from "@cloudflare/workers-types";
 
 import { SessionRepository } from "@/features/accounts/server/session-repository";
 import { authenticateSession } from "@/features/accounts/server/session-service";
-import { isRecentAuthentication } from "@/features/auth/server/reauthentication-http";
 import { hashOpaqueToken } from "@/lib/security/opaque-token";
 
 interface EmailAdminDependencies {
@@ -41,9 +40,6 @@ export function createEmailAdminHandler(dependencies: EmailAdminDependencies) {
     if (!session) return unauthorized();
     if (session.role !== "admin")
       return Response.json({ error: { code: "forbidden" } }, { status: 403 });
-    if (!isRecentAuthentication(session.authenticatedAt, now())) {
-      return Response.json({ error: { code: "reauthentication_required" } }, { status: 428 });
-    }
 
     const pathname = new URL(request.url).pathname;
     if (request.method === "GET" && pathname === "/api/admin/emails") {

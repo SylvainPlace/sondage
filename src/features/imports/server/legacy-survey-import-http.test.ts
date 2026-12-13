@@ -38,13 +38,13 @@ describe("POST /api/admin/imports/historical-survey", () => {
       now: "2026-09-21T08:00:00.000Z",
     });
     await accounts.activate("account_alumni", "firebase_alumni", "2026-09-21T08:01:00.000Z");
-    admin = await createSession("account_admin", "2026-09-21T09:55:00.000Z");
-    alumni = await createSession("account_alumni", "2026-09-21T09:55:00.000Z");
+    admin = await createSession("account_admin", "2026-09-21T09:00:00.000Z");
+    alumni = await createSession("account_alumni", "2026-09-21T09:00:00.000Z");
   });
 
   afterEach(async () => database.dispose());
 
-  it("allows only a recently reauthenticated administrator and returns the comparison report", async () => {
+  it("allows only a signed-in administrator and returns the comparison report", async () => {
     const handler = createLegacySurveyImportHandler({
       db: database.db,
       sessionPepper: "session-pepper",
@@ -64,12 +64,6 @@ describe("POST /api/admin/imports/historical-survey", () => {
     };
 
     expect((await handler(request(alumni, body))).status).toBe(403);
-    const oldAdmin = await createSession(
-      "account_admin",
-      "2026-09-21T09:00:00.000Z",
-      "2026-09-21T09:00:00.000Z",
-    );
-    expect((await handler(request(oldAdmin, body))).status).toBe(428);
 
     const response = await handler(request(admin, body));
     expect(response.status).toBe(201);

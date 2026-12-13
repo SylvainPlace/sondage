@@ -2,7 +2,6 @@ import type { D1Database } from "@cloudflare/workers-types";
 
 import { SessionRepository } from "@/features/accounts/server/session-repository";
 import { authenticateSession } from "@/features/accounts/server/session-service";
-import { isRecentAuthentication } from "@/features/auth/server/reauthentication-http";
 import { hashOpaqueToken } from "@/lib/security/opaque-token";
 
 import { importLegacySurvey } from "./legacy-survey-import";
@@ -34,9 +33,6 @@ export function createLegacySurveyImportHandler(dependencies: LegacySurveyImport
     if (!session) return unauthorized();
     if (session.role !== "admin") {
       return Response.json({ error: { code: "admin_required" } }, { status: 403 });
-    }
-    if (!isRecentAuthentication(session.authenticatedAt, now())) {
-      return Response.json({ error: { code: "reauthentication_required" } }, { status: 428 });
     }
     if (
       !(await hasValidCsrf(request, cookies, session.csrfTokenHash, dependencies.sessionPepper))

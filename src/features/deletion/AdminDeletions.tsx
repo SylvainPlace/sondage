@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { useAdminFetch } from "@/features/admin/AdminSession";
+import { adminFetch } from "@/features/admin/adminFetch";
 
 import styles from "./AdminDeletions.module.css";
 
@@ -18,7 +18,6 @@ interface DeletionRequest {
 }
 
 export default function AdminDeletions() {
-  const adminFetch = useAdminFetch();
   const [requests, setRequests] = useState<DeletionRequest[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -30,11 +29,7 @@ export default function AdminDeletions() {
   async function reload() {
     const response = await adminFetch("/api/admin/deletion-requests");
     if (!response.ok) {
-      setError(
-        response.status === 428
-          ? "Réauthentifiez-vous pour consulter les demandes."
-          : "Accès administrateur requis.",
-      );
+      setError("Accès administrateur requis.");
       return;
     }
     const body = (await response.json()) as { requests: DeletionRequest[] };
