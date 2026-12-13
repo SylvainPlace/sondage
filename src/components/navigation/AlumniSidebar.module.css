@@ -69,21 +69,11 @@
 
 .logout button:hover { text-decoration: underline; }
 .logout span { color: var(--nil-danger); font-size: .8rem; }
-.logout + p { margin-top: 0; }
-
-.sidebar p {
-  margin-top: auto;
-  color: var(--nil-text-secondary);
-  font-size: 0.75rem;
-  line-height: 1.55;
-}
+.sidebar .logout { padding-bottom: 0; }
 
 @media (max-width: 940px) {
   .sidebar .logout {
-    position: absolute;
-    top: .75rem;
-    right: 1rem;
-    max-width: 55%;
+    align-self: flex-end;
     padding: 0;
   }
 
@@ -91,7 +81,6 @@
   .sidebar:has(.logout) { flex-direction: column; align-items: flex-start; gap: .35rem; }
   .sidebar:has(.logout) nav { margin: 0; width: 100%; }
   .sidebar:has(.logout) .logoLink { min-height: 2.75rem; }
-  .sidebar:has(.logout span) .logoLink { min-height: 5.5rem; }
   .sidebar {
     position: relative;
     inset: auto;
@@ -129,9 +118,6 @@
     border-left: 0;
   }
 
-  .sidebar p {
-    display: none;
-  }
 }
 
 @media (max-width: 540px) {

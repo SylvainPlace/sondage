@@ -37,7 +37,6 @@ export default function AlumniSidebar({ active, children, publicPage }: AlumniSi
       </nav>
       {children}
       {!publicPage && <LogoutButton />}
-      <p>Seules les statistiques du groupe sont partagées.</p>
     </aside>
   );
 }

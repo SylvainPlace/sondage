@@ -1,3 +1,30 @@
+.toggle {
+  display: block;
+  min-height: 2.75rem;
+  margin-top: 1.5rem;
+  padding: 0.6rem 1rem;
+  color: var(--nil-danger);
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: var(--nil-radius-sm);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toggle:hover {
+  background: color-mix(in srgb, var(--nil-danger) 6%, transparent);
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.toggle + .panel {
+  margin-top: 0.75rem;
+}
+
 .panel {
   display: grid;
   grid-template-columns: 8rem 1fr;
