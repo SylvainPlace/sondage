@@ -15,5 +15,9 @@ $config | ConvertTo-Json -Depth 20 | Set-Content .wrangler-staging.local.json -E
 $env:NEXT_PUBLIC_ISOLATED_BETA = "true"
 $env:WRANGLER_LOAD_DOT_ENV = "false"
 $env:CLOUDFLARE_ENV = "staging"
-npm.cmd run build:cloudflare -- --env staging --config .wrangler-staging.local.json
+$env:NEXT_PRIVATE_STANDALONE = "true"
+# On Windows the OpenNext Turbopack plugin misses chunks with backslash paths.
+node_modules\.bin\next.cmd build --webpack
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+npm.cmd run build:cloudflare -- --skipNextBuild --env staging --config .wrangler-staging.local.json
 exit $LASTEXITCODE
