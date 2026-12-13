@@ -15,6 +15,7 @@ import {
   snapshotInputError,
   type ActivitySnapshotInput,
 } from "./activity-history-http";
+import { communitySuggestion } from "./community-suggestion";
 import {
   frankfurterEcbExchangeRateProvider,
   type ExchangeRateProvider,
@@ -149,6 +150,21 @@ export function createActivitiesHandler(dependencies: ActivitiesDependencies) {
     if (!isJsonObject(body)) return invalidActivity({ form: "Le formulaire est invalide." });
     if (Object.hasOwn(body, "accountId")) {
       return Response.json({ error: { code: "account_scope_forbidden" } }, { status: 400 });
+    }
+    if (request.method === "POST" && body.action === "suggest") {
+      if (
+        (body.kind !== "job" && body.kind !== "employer") ||
+        typeof body.value !== "string" ||
+        body.value.length > 200
+      )
+        return Response.json({ error: { code: "invalid_suggestion" } }, { status: 400 });
+      const suggestion = await communitySuggestion(
+        dependencies.db,
+        session.accountId,
+        body.kind,
+        body.value,
+      );
+      return Response.json({ suggestion }, { headers: { "Cache-Control": "private, no-store" } });
     }
     if (request.method === "PUT" && isPrimaryOnlyInput(body)) {
       return setPrimaryActivity(

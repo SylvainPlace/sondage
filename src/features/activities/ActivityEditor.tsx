@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
@@ -283,24 +283,76 @@ export default function ActivityEditor() {
       document.getElementById("activites")?.scrollIntoView?.();
   }, [loading]);
 
+  const learnedJob = useRef("");
+  const learnedEmployer = useRef("");
+  useEffect(() => {
+    if (form.domainCategoryId || form.occupationCategoryId || editingId || snapshotActivityId)
+      return;
+    const title = form.jobTitle;
+    return queryCommunity("job", title, (result) => {
+      const domain = domains.find((d) => d.id === result.domainCategoryId);
+      const occupation = domain?.occupations.find((o) => o.id === result.occupationCategoryId);
+      if (!domain || !occupation) return;
+      learnedJob.current = title;
+      setForm((current) =>
+        current.jobTitle === title && !current.domainCategoryId && !current.occupationCategoryId
+          ? { ...current, domainCategoryId: domain.id, occupationCategoryId: occupation.id }
+          : current,
+      );
+    });
+  }, [
+    form.jobTitle,
+    form.domainCategoryId,
+    form.occupationCategoryId,
+    domains,
+    editingId,
+    snapshotActivityId,
+  ]);
+  useEffect(() => {
+    if (form.sectorCategoryId || form.organizationNature || editingId || snapshotActivityId) return;
+    const name = form.employerName;
+    return queryCommunity("employer", name, (result) => {
+      const sector = sectors.find((s) => s.id === result.sectorCategoryId);
+      const nature = result.organizationNature;
+      if (!sector || !nature || !Object.hasOwn(organizationNatureLabels, nature)) return;
+      learnedEmployer.current = name;
+      setForm((current) =>
+        current.employerName === name && !current.sectorCategoryId && !current.organizationNature
+          ? { ...current, sectorCategoryId: sector.id, organizationNature: nature }
+          : current,
+      );
+    });
+  }, [
+    form.employerName,
+    form.sectorCategoryId,
+    form.organizationNature,
+    sectors,
+    editingId,
+    snapshotActivityId,
+  ]);
+
   function updateTitle(jobTitle: string) {
     const match = suggestJob(jobTitle, domains, synonyms);
     const before = suggestJob(form.jobTitle, domains, synonyms);
     const clear =
-      before && before.occupationCategoryId === form.occupationCategoryId
+      (learnedJob.current && learnedJob.current === form.jobTitle) ||
+      (before && before.occupationCategoryId === form.occupationCategoryId)
         ? { domainCategoryId: "", occupationCategoryId: "" }
         : {};
+    learnedJob.current = "";
     setForm({ ...form, jobTitle, ...(match ?? clear) });
   }
   function updateEmployer(employerName: string) {
     const match = suggestEmployer(employerName, activities);
     const before = suggestEmployer(form.employerName, activities);
     const clear =
-      before &&
-      before.sectorCategoryId === form.sectorCategoryId &&
-      before.organizationNature === form.organizationNature
+      (learnedEmployer.current && learnedEmployer.current === form.employerName) ||
+      (before &&
+        before.sectorCategoryId === form.sectorCategoryId &&
+        before.organizationNature === form.organizationNature)
         ? { sectorCategoryId: "", organizationNature: "" }
         : {};
+    learnedEmployer.current = "";
     setForm({
       ...form,
       employerName,
@@ -1913,4 +1965,34 @@ function freshnessLabel(status: ActivityHistory["freshness"]["status"]): {
   if (status === "recent") return { label: "Récente", tone: "fresh" };
   if (status === "needs_confirmation") return { label: "À confirmer", tone: "confirm" };
   return { label: "Historique", tone: "old" };
+}
+function queryCommunity(
+  kind: "job" | "employer",
+  value: string,
+  apply: (result: Record<string, string>) => void,
+) {
+  if (value.trim().length < 3) return;
+  const controller = new AbortController();
+  const timer = window.setTimeout(async () => {
+    try {
+      const response = await fetch("/api/activities", {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          "x-csrf-token": readCookie("__Host-alumni_csrf"),
+        },
+        body: JSON.stringify({ action: "suggest", kind, value }),
+      });
+      if (!response.ok) return;
+      const { suggestion } = await response.json();
+      if (suggestion && !controller.signal.aborted) apply(suggestion);
+    } catch {
+      // Offline or cancelled lookups leave manual selection available.
+    }
+  }, 400);
+  return () => {
+    window.clearTimeout(timer);
+    controller.abort();
+  };
 }

@@ -38,6 +38,74 @@ describe("/api/activities", () => {
   });
 
   afterEach(async () => database.dispose());
+  it("only shares unanimous categories from three other active alumni across previous activities", async () => {
+    const handle = createActivitiesHandler({
+      db: database.db,
+      sessionPepper: "session-pepper",
+      now: () => new Date("2026-09-19T10:00:00Z"),
+    });
+    const lookup = async (kind: string, value: string) =>
+      (
+        await handle(authenticatedRequest("POST", session, { action: "suggest", kind, value }))
+      ).json();
+    for (const id of ["alice", "bea", "charles", "denis"]) {
+      const account = "account_" + id;
+      if (id !== "alice")
+        await database.db
+          .prepare(
+            "INSERT INTO account(id,status,email_normalized,firebase_uid) VALUES (?, 'active',?,?)",
+          )
+          .bind(account, id + "@example.org", "firebase_" + id)
+          .run();
+      const user = await issueSession(new SessionRepository(database.db), {
+        accountId: account,
+        pepper: "session-pepper",
+        now: new Date("2026-09-19T09:00:00Z"),
+      });
+      for (const n of id === "bea" ? [1, 2] : [1]) {
+        const result = await handle(
+          authenticatedRequest("POST", user, {
+            employmentRelation: "permanent",
+            employerName: "Atelier du Rhône",
+            organizationNature: "private",
+            domainCategoryId: "domain_software",
+            occupationCategoryId: "occupation_backend",
+            jobTitle: "Créateur API",
+            sectorCategoryId: "sector_technology",
+            employmentCountryCode: "FR",
+            startedOn: "2024-03-0" + n,
+            fixedCompensationEuros: 52000,
+            variableCompensationKnown: false,
+          }),
+        );
+        expect(result.status).toBe(201);
+      }
+      if (id === "charles")
+        expect(await lookup("job", "Createur API")).toEqual({ suggestion: null });
+    }
+    await database.db
+      .prepare(
+        "UPDATE professional_activity SET ended_on='2026-09-19', is_primary=0 WHERE account_id='account_bea'",
+      )
+      .run();
+    expect(await lookup("job", "Cretaeur API")).toEqual({
+      suggestion: {
+        domainCategoryId: "domain_software",
+        occupationCategoryId: "occupation_backend",
+      },
+    });
+    expect(await lookup("employer", "Atelier du Rhone")).toEqual({
+      suggestion: { sectorCategoryId: "sector_technology", organizationNature: "private" },
+    });
+    await database.db
+      .prepare(
+        "UPDATE professional_activity SET occupation_category_id='occupation_mobile' WHERE account_id='account_bea'",
+      )
+      .run();
+    expect(await lookup("job", "Createur API")).toEqual({ suggestion: null });
+    await database.db.prepare("UPDATE account SET status='suspended' WHERE id='account_bea'").run();
+    expect(await lookup("employer", "Atelier du Rhone")).toEqual({ suggestion: null });
+  });
 
   it("creates a first professional activity and immediately returns its current snapshot", async () => {
     const activities = createActivitiesHandler({

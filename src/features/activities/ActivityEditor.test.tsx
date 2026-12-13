@@ -7,6 +7,37 @@ import ActivityEditor from "./ActivityEditor";
 
 describe("ActivityEditor taxonomy selection", () => {
   afterEach(() => vi.unstubAllGlobals());
+  it("ignores a late automatic suggestion after a manual choice", async () => {
+    let resolve!: (r: Response) => void;
+    const pending = new Promise<Response>((r) => {
+      resolve = r;
+    });
+    const api = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(activityPayload()))
+      .mockReturnValueOnce(pending);
+    vi.stubGlobal("fetch", api);
+    render(<ActivityEditor />);
+    fireEvent.change(await screen.findByLabelText(/Intitulé de poste/), {
+      target: { value: "Créateur API" },
+    });
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(2), { timeout: 2500 });
+    fireEvent.change(screen.getByLabelText("Domaine professionnel"), {
+      target: { value: "domain_software" },
+    });
+    fireEvent.change(screen.getByLabelText("Métier"), { target: { value: "occupation_backend" } });
+    expect(api.mock.calls[1]?.[1].signal.aborted).toBe(true);
+    resolve(
+      Response.json({
+        suggestion: {
+          domainCategoryId: "domain_software",
+          occupationCategoryId: "occupation_software_engineer",
+        },
+      }),
+    );
+    await pending;
+    expect(screen.getByLabelText("Métier")).toHaveValue("occupation_backend");
+  });
 
   it.each(["Developpeur Fullstack", "Développeuse full-stack", "Senior Full Stack Developer"])(
     "suggests software engineering without rewriting %s",
