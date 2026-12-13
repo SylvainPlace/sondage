@@ -18,9 +18,10 @@ describe("StatisticsExplorer", () => {
     );
     vi.stubGlobal("fetch", api);
     render(<StatisticsExplorer />);
-    await screen.findByText("Estimation historique");
+    await screen.findByText(/40 alumni dans l.échantillon/);
     expect(screen.getByLabelText("Période observée")).toHaveValue("historical");
     expect(JSON.parse(String(api.mock.calls.at(-1)?.[1]?.body)).period).toBe("historical");
+    expect(screen.queryByText("Estimation historique")).not.toBeInTheDocument();
     expect(screen.queryByText("Bêta du bureau")).not.toBeInTheDocument();
   });
 
@@ -257,7 +258,7 @@ describe("StatisticsExplorer", () => {
       }),
     );
     render(<StatisticsExplorer />);
-    await screen.findByText("Estimation historique");
+    await screen.findByText(/40 alumni dans l.échantillon/);
     expect(screen.queryByText("Comparer les périodes")).toBeNull();
     available = true;
     fireEvent(document, new Event("visibilitychange"));
@@ -267,7 +268,7 @@ describe("StatisticsExplorer", () => {
     await screen.findByText("Évolution");
     available = false;
     fireEvent(document, new Event("visibilitychange"));
-    await screen.findByText("Estimation historique");
+    await screen.findByText(/40 alumni dans l.échantillon/);
     expect(period).toHaveValue("historical");
     expect(screen.queryByText("Comparer les périodes")).toBeNull();
   });
@@ -289,7 +290,7 @@ describe("StatisticsExplorer", () => {
     );
     render(<StatisticsExplorer />);
 
-    await screen.findByText("Estimation historique");
+    await screen.findByText(/40 alumni dans l.échantillon/);
     fireEvent.change(screen.getByLabelText("Période observée"), { target: { value: "current" } });
     expect(
       await screen.findByRole("heading", { name: /moins de 3 alumni correspondent/i }),

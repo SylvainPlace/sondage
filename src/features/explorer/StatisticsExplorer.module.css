@@ -161,20 +161,6 @@
 .results {
   padding-top: 1.5rem;
 }
-.warning {
-  display: flex;
-  padding: 1rem 1.2rem;
-  gap: 1rem;
-  margin-bottom: 1rem;
-  color: #725011;
-  background: #fff9e9;
-  border: 1px solid #ead8a5;
-  border-radius: 12px;
-  font-size: 0.85rem;
-}
-.warning span {
-  color: #806d3b;
-}
 .summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));

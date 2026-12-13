@@ -24,7 +24,6 @@ interface Aggregate {
 interface StatisticsResult {
   currentAvailable?: boolean;
   mode: "historical_only" | "mixed_limited" | "current_primary";
-  warning?: string;
   current?: {
     suppressed: boolean;
     threshold?: number;
@@ -506,18 +505,6 @@ function Results({
   }
   return (
     <>
-      {(result.warning || period === "historical") && (
-        <div className={styles.warning}>
-          <strong>
-            {period === "historical" ? "Estimation historique" : "Échantillon limité"}
-          </strong>
-          <span>
-            {period === "historical"
-              ? "Ces montants représentent le centre d’anciennes tranches déclarées."
-              : result.warning}
-          </span>
-        </div>
-      )}
       <div className={styles.summary}>
         <Metric label="Rémunération totale médiane" value={formatEuro(total.medianEuros)} primary />
         <Metric label="Moyenne totale" value={formatEuro(total.meanEuros)} />
@@ -567,7 +554,6 @@ function Results({
                   }}
                 />
               </div>
-              <small>Historique signalé comme estimation</small>
             </aside>
           )}
       </div>
