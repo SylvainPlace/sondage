@@ -367,12 +367,14 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.8rem;
   justify-content: flex-end;
   padding: 1.2rem clamp(1.3rem, 3vw, 2rem);
 }
 
 .actions button,
+.actions a,
 .activityCard footer button {
   border: 0;
   border-radius: var(--nil-radius-md);

@@ -155,7 +155,7 @@ function CurrentCockpit({
               <dd>{activity.snapshot.workRatioPercent} %</dd>
             </div>
           </dl>
-          <a href="/profil#activites">
+          <a href="/contribution#activites">
             Consulter mon historique <span aria-hidden="true">→</span>
           </a>
         </article>

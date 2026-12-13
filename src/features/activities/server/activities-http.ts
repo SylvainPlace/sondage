@@ -1,5 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 
+import { validRegion } from "@/lib/work-location";
 import { SessionRepository } from "@/features/accounts/server/session-repository";
 import { authenticateSession } from "@/features/accounts/server/session-service";
 import {
@@ -9,7 +10,11 @@ import {
 } from "@/features/activities/compensation";
 import { hashOpaqueToken } from "@/lib/security/opaque-token";
 
-import { normalizeSnapshotInput, type ActivitySnapshotInput } from "./activity-history-http";
+import {
+  normalizeSnapshotInput,
+  snapshotInputError,
+  type ActivitySnapshotInput,
+} from "./activity-history-http";
 import {
   frankfurterEcbExchangeRateProvider,
   type ExchangeRateProvider,
@@ -51,6 +56,7 @@ interface ActivityRow {
   sector_id: string;
   sector_label: string;
   employment_country_code: string;
+  work_region_code: string | null;
   snapshot_id: string;
   observed_on: string;
   fixed_compensation_eur_minor: number;
@@ -164,10 +170,8 @@ export function createActivitiesHandler(dependencies: ActivitiesDependencies) {
       observedOn,
       exchangeRateProvider,
       createBenefitId,
-    ).catch(() => null);
-    if (!normalized) {
-      return invalidActivity({ compensation: "La conversion ou les conditions sont invalides." });
-    }
+    ).catch(snapshotInputError);
+    if ("error" in normalized) return invalidActivity(normalized.error);
     if (request.method === "PUT") {
       if (!activityId) return new Response(null, { status: 405 });
       const existing = await dependencies.db
@@ -265,7 +269,7 @@ export function createActivitiesHandler(dependencies: ActivitiesDependencies) {
           .prepare(
             `UPDATE situation_snapshot
              SET observed_on = COALESCE(?, observed_on), job_title = ?, employment_relation = ?,
-                 organization_nature = ?, sector_category_id = ?, employment_country_code = ?,
+                 organization_nature = ?, sector_category_id = ?, employment_country_code = ?, work_region_code = ?,
                  fixed_compensation_minor = ?, variable_compensation_minor = ?,
                  compensation_currency = ?,
                  fixed_compensation_eur_minor = ?, variable_compensation_eur_minor = ?,
@@ -282,6 +286,7 @@ export function createActivitiesHandler(dependencies: ActivitiesDependencies) {
             input.organizationNature ?? null,
             input.sectorCategoryId,
             input.employmentCountryCode,
+            input.workRegionCode ?? null,
             normalized.fixedMinor,
             normalized.variableMinor,
             normalized.currency,
@@ -356,13 +361,13 @@ export function createActivitiesHandler(dependencies: ActivitiesDependencies) {
         .prepare(
           `INSERT INTO situation_snapshot (
              id, activity_id, observed_on, recorded_at, job_title, employment_relation,
-             organization_nature, sector_category_id, employment_country_code,
+             organization_nature, sector_category_id, employment_country_code, work_region_code,
              fixed_compensation_minor, variable_compensation_minor, compensation_currency,
              fixed_compensation_eur_minor, variable_compensation_eur_minor,
              total_compensation_fte_eur_minor, exchange_rate_millionths,
              exchange_rate_date, exchange_rate_source, work_ratio_basis_points, weekly_minutes,
              work_mode, remote_days_per_week_scaled, source, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'alumni', ?)`,
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'alumni', ?)`,
         )
         .bind(
           snapshotId,
@@ -374,6 +379,7 @@ export function createActivitiesHandler(dependencies: ActivitiesDependencies) {
           input.organizationNature ?? null,
           input.sectorCategoryId,
           input.employmentCountryCode,
+          input.workRegionCode ?? null,
           normalized.fixedMinor,
           normalized.variableMinor,
           normalized.currency,
@@ -505,13 +511,13 @@ async function transitionActivity(
       .prepare(
         `INSERT INTO situation_snapshot (
            id, activity_id, observed_on, recorded_at, job_title, employment_relation,
-           organization_nature, sector_category_id, employment_country_code,
+           organization_nature, sector_category_id, employment_country_code, work_region_code,
            fixed_compensation_minor, variable_compensation_minor, compensation_currency,
            fixed_compensation_eur_minor, variable_compensation_eur_minor,
            total_compensation_fte_eur_minor, exchange_rate_millionths,
            exchange_rate_date, exchange_rate_source, work_ratio_basis_points, weekly_minutes,
            work_mode, remote_days_per_week_scaled, source, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'alumni', ?)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'alumni', ?)`,
       )
       .bind(
         snapshotId,
@@ -523,6 +529,7 @@ async function transitionActivity(
         input.organizationNature ?? null,
         input.sectorCategoryId,
         input.employmentCountryCode,
+        input.workRegionCode ?? null,
         normalized.fixedMinor,
         normalized.variableMinor,
         normalized.currency,
@@ -589,34 +596,46 @@ async function setPrimaryActivity(
 }
 
 async function loadActivityOptions(db: D1Database) {
-  const [domainsResult, occupationsResult, sectorsResult, benefitsResult] = await Promise.all([
-    db
-      .prepare(
-        `SELECT id, parent_id, label FROM taxonomy_category
+  const [aliases, domainsResult, occupationsResult, sectorsResult, benefitsResult] =
+    await Promise.all([
+      db
+        .prepare(
+          "SELECT category_id, normalized_value FROM taxonomy_alias WHERE kind='occupation' AND match_mode='exact'",
+        )
+        .all<{ category_id: string; normalized_value: string }>(),
+      db
+        .prepare(
+          `SELECT id, parent_id, label FROM taxonomy_category
          WHERE kind = 'domain' AND active = 1 ORDER BY sort_order, label`,
-      )
-      .all<TaxonomyOptionRow>(),
-    db
-      .prepare(
-        `SELECT id, parent_id, label FROM taxonomy_category
+        )
+        .all<TaxonomyOptionRow>(),
+      db
+        .prepare(
+          `SELECT id, parent_id, label FROM taxonomy_category
          WHERE kind = 'occupation' AND active = 1 ORDER BY sort_order, label`,
-      )
-      .all<TaxonomyOptionRow>(),
-    db
-      .prepare(
-        `SELECT id, parent_id, label FROM taxonomy_category
+        )
+        .all<TaxonomyOptionRow>(),
+      db
+        .prepare(
+          `SELECT id, parent_id, label FROM taxonomy_category
          WHERE kind = 'sector' AND active = 1 ORDER BY sort_order, label`,
-      )
-      .all<TaxonomyOptionRow>(),
-    db
-      .prepare(
-        `SELECT id, parent_id, label, value_type, default_unit FROM taxonomy_category
+        )
+        .all<TaxonomyOptionRow>(),
+      db
+        .prepare(
+          `SELECT id, parent_id, label, value_type, default_unit FROM taxonomy_category
          WHERE kind = 'benefit' AND active = 1 ORDER BY sort_order, label`,
-      )
-      .all<TaxonomyOptionRow>(),
-  ]);
+        )
+        .all<TaxonomyOptionRow>(),
+    ]);
 
   return {
+    synonyms: Object.fromEntries(
+      occupationsResult.results.map(({ id }) => [
+        id,
+        aliases.results.filter((a) => a.category_id === id).map((a) => a.normalized_value),
+      ]),
+    ),
     domains: domainsResult.results.map((domain) => ({
       id: domain.id,
       label: domain.label,
@@ -671,6 +690,8 @@ async function validateActivityInput(
   if (typeof input.jobTitle !== "string" || input.jobTitle.trim().length === 0) {
     fields.jobTitle = "Indiquez votre intitulé de poste.";
   }
+  if (!validRegion(input.employmentCountryCode, input.workRegionCode))
+    fields.workRegionCode = "Choisissez une région française valide.";
   if (!isCountryCode(input.employmentCountryCode)) {
     fields.employmentCountryCode = "Indiquez un code pays à deux lettres.";
   }
@@ -714,7 +735,8 @@ async function validateActivityInput(
       weeklyHours: typeof input.weeklyHours === "number" ? input.weeklyHours : undefined,
     });
   } catch {
-    fields.workSchedule = "La quotité et la durée hebdomadaire sont incohérentes.";
+    fields.workSchedule =
+      "Vérifiez la durée hebdomadaire (0 à 168 h, hors zéro) et la quotité (plus de 0 à 100 %). À partir de 35 h, indiquez 100 %.";
   }
   if (input.remoteDaysPerWeek != null) {
     try {
@@ -763,7 +785,7 @@ async function loadActivities(db: D1Database, accountId: string) {
               occupation.id AS occupation_id, occupation.label AS occupation_label,
               snapshot.job_title,
               sector.id AS sector_id, sector.label AS sector_label,
-              snapshot.employment_country_code,
+              snapshot.employment_country_code, snapshot.work_region_code,
               snapshot.id AS snapshot_id, snapshot.observed_on,
               snapshot.fixed_compensation_eur_minor,
               snapshot.variable_compensation_eur_minor,
@@ -798,6 +820,7 @@ async function loadActivities(db: D1Database, accountId: string) {
     jobTitle: row.job_title,
     sector: { id: row.sector_id, label: row.sector_label },
     employmentCountryCode: row.employment_country_code,
+    ...(row.work_region_code ? { workRegionCode: row.work_region_code } : {}),
     currentSnapshot: {
       id: row.snapshot_id,
       observedOn: row.observed_on,

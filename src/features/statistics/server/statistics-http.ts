@@ -19,6 +19,7 @@ interface StatisticsRequest {
     sectorCategoryIds?: string[];
     employmentCountryCodes?: string[];
     workRegionCodes?: string[];
+    graduationYears?: string[];
     graduationYearBands?: string[];
     workRatioBands?: string[];
   };
@@ -84,6 +85,7 @@ const FILTERS = new Set([
   "sectorCategoryIds",
   "employmentCountryCodes",
   "workRegionCodes",
+  "graduationYears",
   "graduationYearBands",
   "workRatioBands",
 ]);
@@ -117,9 +119,10 @@ export function createStatisticsHandler(dependencies: StatisticsDependencies) {
       return freshestOn >= cutoff && matchesCurrentFilters(row, body.filters);
     });
 
-    const historicalRows = (await loadHistoricalRows(dependencies.db)).filter((row) =>
+    const matchingHistory = (await loadHistoricalRows(dependencies.db)).filter((row) =>
       matchesHistoricalFilters(row, body.filters),
     );
+    const historicalRows = matchingHistory.length >= 3 ? matchingHistory : [];
     const historicalFixed = historicalRows.flatMap((row) =>
       row.salary_representative_eur_minor === null ? [] : [row.salary_representative_eur_minor],
     );
@@ -341,6 +344,7 @@ function matchesCurrentFilters(row: CurrentRow, filters: StatisticsRequest["filt
     matches(filters.sectorCategoryIds, row.sector_category_id) &&
     matches(filters.employmentCountryCodes, row.employment_country_code) &&
     matches(filters.workRegionCodes, row.work_region_code) &&
+    matches(filters.graduationYears, row.graduation_year?.toString() ?? null) &&
     matches(filters.graduationYearBands, graduationYearBand(row.graduation_year)) &&
     matches(filters.workRatioBands, workRatioBand(row.work_ratio_basis_points))
   );
@@ -356,6 +360,7 @@ function matchesHistoricalFilters(
     matches(filters.sectorCategoryIds, row.sector_category_id) &&
     filters.employmentCountryCodes === undefined &&
     filters.workRegionCodes === undefined &&
+    matches(filters.graduationYears, row.graduation_year?.toString() ?? null) &&
     matches(filters.graduationYearBands, graduationYearBand(row.graduation_year)) &&
     filters.workRatioBands === undefined
   );

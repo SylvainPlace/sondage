@@ -29,6 +29,11 @@ describe("compensation normalization", () => {
   });
 
   it("derives a coherent schedule from percentage or weekly hours", () => {
+    expect(deriveWorkSchedule({ weeklyHours: 39, workRatioPercent: 100 })).toEqual({
+      workRatioBasisPoints: 10000,
+      weeklyMinutes: 2340,
+    });
+    expect(deriveWorkSchedule({ weeklyHours: 40 }).workRatioBasisPoints).toBe(10000);
     expect(deriveWorkSchedule({ workRatioPercent: 80 })).toEqual({
       workRatioBasisPoints: 8_000,
       weeklyMinutes: 1_680,

@@ -203,7 +203,7 @@ export async function importLegacySurvey(
     issues,
     warnings,
     representativeValues: {
-      method: "midpoint_eur_v1; open bands: <30k=27.5k, >100k=110k",
+      method: "midpoint_eur_v1; open bands: <30k=27.5k, >100k=110k; variable: <2k=1k, >10k=11k",
       salaryBands: { ...LEGACY_SALARY_REPRESENTATIVES_EUROS },
     },
     comparison: { matchesReference, expected: input.reference ?? null, actual },
@@ -395,7 +395,9 @@ function representativeForSalaryBand(rawValue: string): number | null {
 function representativeForVariableBand(rawValue: string): number | null {
   if (!rawValue) return null;
   const normalized = normalizeBand(rawValue);
-  if (/^(0|aucun|aucune)$/u.test(normalized)) return 0;
+  if (/^(0|aucun|aucune)$/iu.test(normalized)) return 0;
+  if (normalized === "Moins de 2k€") return 1000;
+  if (normalized === "Plus de 10k€") return 11000;
   const range = normalized.match(/(\d+)[-–](\d+)k/u);
   if (range?.[1] && range[2]) return ((Number(range[1]) + Number(range[2])) * 1_000) / 2;
   const exact = normalized.match(/^(\d+)(k)?(?:€)?$/u);

@@ -3,6 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
+import {
+  countries,
+  countryCode,
+  countryLabel,
+  frenchRegions,
+  nearbyCountries,
+} from "@/lib/work-location";
+import { suggestEmployer, suggestJob } from "./suggestions";
 import { deriveActivityFreshness } from "./freshness";
 import type { ActivityFreshness } from "./freshness";
 import styles from "./ActivityEditor.module.css";
@@ -49,6 +57,7 @@ interface Activity {
   jobTitle: string;
   sector: Option;
   employmentCountryCode: string;
+  workRegionCode?: string | null;
   currentSnapshot: {
     id?: string;
     observedOn: string;
@@ -63,7 +72,12 @@ interface Activity {
 
 interface ActivitiesResponse {
   activities: Activity[];
-  options: { domains: DomainOption[]; sectors: Option[]; benefits?: BenefitOption[] };
+  options: {
+    synonyms?: Record<string, string[]>;
+    domains: DomainOption[];
+    sectors: Option[];
+    benefits?: BenefitOption[];
+  };
 }
 
 interface ActivityForm {
@@ -78,6 +92,7 @@ interface ActivityForm {
   sectorCategoryId: string;
   otherSectorValue: string;
   employmentCountryCode: string;
+  workRegionCode?: string | null;
   startedOn: string;
   observedOn: string;
   fixedCompensationEuros: string;
@@ -100,6 +115,7 @@ interface HistorySnapshot {
   organizationNature: string | null;
   sector: Option;
   employmentCountryCode: string;
+  workRegionCode?: string | null;
   fixedCompensationEuros: number;
   variableCompensationKnown: boolean;
   variableCompensationEuros: number | null;
@@ -188,6 +204,8 @@ export default function ActivityEditor() {
   const [saving, setSaving] = useState(false);
   const [unauthorized, setUnauthorized] = useState(false);
   const [error, setError] = useState("");
+  const [created, setCreated] = useState(false);
+  const [synonyms, setSynonyms] = useState<Record<string, string[]>>({});
   const [notice, setNotice] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [pendingSuggestion, setPendingSuggestion] = useState<PendingSuggestion | null>(null);
@@ -212,7 +230,10 @@ export default function ActivityEditor() {
           setActivities(result.activities);
           setDomains(result.options.domains);
           setSectors(result.options.sectors);
-          setBenefitOptions(result.options.benefits ?? []);
+          setSynonyms(result.options.synonyms ?? {});
+          setBenefitOptions(
+            (result.options.benefits ?? []).filter((b) => b.id !== "benefit_remote"),
+          );
         }
       })
       .catch((caught: unknown) => {
@@ -257,9 +278,52 @@ export default function ActivityEditor() {
     return () => window.clearTimeout(timeout);
   }, [notice]);
 
+  useEffect(() => {
+    if (!loading && window.location.hash === "#activites")
+      document.getElementById("activites")?.scrollIntoView?.();
+  }, [loading]);
+
+  function updateTitle(jobTitle: string) {
+    const match = suggestJob(jobTitle, domains, synonyms);
+    const before = suggestJob(form.jobTitle, domains, synonyms);
+    const clear =
+      before && before.occupationCategoryId === form.occupationCategoryId
+        ? { domainCategoryId: "", occupationCategoryId: "" }
+        : {};
+    setForm({ ...form, jobTitle, ...(match ?? clear) });
+  }
+  function updateEmployer(employerName: string) {
+    const match = suggestEmployer(employerName, activities);
+    const before = suggestEmployer(form.employerName, activities);
+    const clear =
+      before &&
+      before.sectorCategoryId === form.sectorCategoryId &&
+      before.organizationNature === form.organizationNature
+        ? { sectorCategoryId: "", organizationNature: "" }
+        : {};
+    setForm({
+      ...form,
+      employerName,
+      ...(match && sectors.some((s) => s.id === match.sectorCategoryId) ? match : clear),
+    });
+  }
+  const otherCountry = !nearbyCountries.includes(form.employmentCountryCode);
+  const code = countryCode(form.employmentCountryCode);
   async function saveActivity(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setFieldErrors({});
+    if (!code) {
+      setError("Choisissez un pays de la liste ou saisissez son nom ou son code à deux lettres.");
+      return;
+    }
     if (snapshotActivityId) {
+      if (
+        !form.fixedCompensationEuros ||
+        (form.variableCompensationKnown && !form.variableCompensationEuros)
+      ) {
+        setError("Indiquez le salaire fixe et, si elle est connue, la part variable.");
+        return;
+      }
       await saveSnapshot();
       return;
     }
@@ -284,6 +348,8 @@ export default function ActivityEditor() {
           },
           body: JSON.stringify({
             ...activityForm,
+            employmentCountryCode: code,
+            workRegionCode: code === "FR" ? form.workRegionCode || null : null,
             organizationNature: form.organizationNature || null,
             employerName: form.employerName.trim() || null,
             startedOn: form.startedOn || null,
@@ -309,7 +375,7 @@ export default function ActivityEditor() {
       };
       if (!response.ok || !result.activity) {
         setFieldErrors(result.error?.fields ?? {});
-        throw new Error(result.error?.message ?? "L’activité n’a pas pu être enregistrée.");
+        throw new Error(saveError(response.status, result.error));
       }
       setActivities((current) => {
         const others = current
@@ -321,6 +387,10 @@ export default function ActivityEditor() {
           );
         return result.activity ? [...others, result.activity] : current;
       });
+      if (!editingId) {
+        setCreated(true);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
       setNotice(
         editingId ? "Votre activité a bien été mise à jour." : "Activité ajoutée avec succès.",
       );
@@ -351,7 +421,8 @@ export default function ActivityEditor() {
             organizationNature: form.organizationNature || null,
             jobTitle: form.jobTitle,
             sectorCategoryId: form.sectorCategoryId,
-            employmentCountryCode: form.employmentCountryCode,
+            employmentCountryCode: code,
+            workRegionCode: code === "FR" ? form.workRegionCode || null : null,
             observedOn: form.observedOn || undefined,
             compensationCurrency: form.compensationCurrency,
             fixedCompensationAmount: Number(form.fixedCompensationEuros),
@@ -370,10 +441,11 @@ export default function ActivityEditor() {
       );
       const result = (await response.json().catch(() => ({}))) as {
         snapshot?: HistorySnapshot;
-        error?: { message?: string };
+        error?: { message?: string; fields?: Record<string, string> };
       };
       if (!response.ok || !result.snapshot) {
-        throw new Error(result.error?.message ?? "Le nouveau relevé n’a pas pu être enregistré.");
+        setFieldErrors(result.error?.fields ?? {});
+        throw new Error(saveError(response.status, result.error));
       }
       setHistoryByActivity((current) => {
         const activity = activities.find((item) => item.id === snapshotActivityId);
@@ -406,6 +478,7 @@ export default function ActivityEditor() {
                 organizationNature: result.snapshot!.organizationNature,
                 sector: result.snapshot!.sector,
                 employmentCountryCode: result.snapshot!.employmentCountryCode,
+                workRegionCode: result.snapshot!.workRegionCode,
                 currentSnapshot: {
                   ...activity.currentSnapshot,
                   ...result.snapshot,
@@ -434,8 +507,13 @@ export default function ActivityEditor() {
     if (form.sectorCategoryId === "sector_other" && !form.otherSectorValue.trim()) {
       missing.otherSectorValue = "Précisez votre secteur avec vos mots.";
     }
+    if (!form.fixedCompensationEuros)
+      missing.fixedCompensationEuros = "Indiquez votre salaire fixe annuel.";
+    if (form.variableCompensationKnown && !form.variableCompensationEuros)
+      missing.variableCompensationEuros = "Indiquez votre part variable annuelle.";
     if (Object.keys(missing).length > 0) {
       setFieldErrors(missing);
+      setError("Complétez les champs signalés avant d’enregistrer.");
       return false;
     }
     const candidates: Array<{ kind: TaxonomyKind; rawValue: string }> = [];
@@ -538,6 +616,7 @@ export default function ActivityEditor() {
 
   function editActivity(activity: Activity) {
     const latest = historyByActivity[activity.id]?.snapshots[0];
+    setCreated(false);
     setEditingId(activity.id);
     setSnapshotActivityId(null);
     setFieldErrors({});
@@ -554,6 +633,7 @@ export default function ActivityEditor() {
       sectorCategoryId: activity.sector.id,
       otherSectorValue: "",
       employmentCountryCode: activity.employmentCountryCode,
+      workRegionCode: activity.workRegionCode,
       startedOn: activity.startedOn ?? "",
       observedOn: activity.currentSnapshot.observedOn,
       fixedCompensationEuros: String(
@@ -575,7 +655,11 @@ export default function ActivityEditor() {
         latest?.workSchedule?.weeklyHours ?? activity.currentSnapshot.weeklyHours,
       ),
       workMode: latest?.workSchedule?.workMode ?? "",
-      remoteDaysPerWeek: String(latest?.workSchedule?.remoteDaysPerWeek ?? ""),
+      remoteDaysPerWeek: String(
+        latest?.workSchedule?.remoteDaysPerWeek ??
+          latest?.benefits?.find((b) => b.categoryId === "benefit_remote")?.numericValue ??
+          "",
+      ),
       benefits: benefitRecord(latest?.benefits ?? []),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -584,6 +668,7 @@ export default function ActivityEditor() {
   function addSnapshot(activity: Activity) {
     const latest = historyByActivity[activity.id]?.snapshots[0];
     setEditingId(null);
+    setCreated(false);
     setSnapshotActivityId(activity.id);
     setFieldErrors({});
     setError("");
@@ -599,6 +684,7 @@ export default function ActivityEditor() {
       sectorCategoryId: activity.sector.id,
       otherSectorValue: "",
       employmentCountryCode: activity.employmentCountryCode,
+      workRegionCode: activity.workRegionCode,
       startedOn: activity.startedOn ?? "",
       observedOn: new Date().toISOString().slice(0, 10),
       fixedCompensationEuros: String(
@@ -620,7 +706,11 @@ export default function ActivityEditor() {
         latest?.workSchedule?.weeklyHours ?? activity.currentSnapshot.weeklyHours,
       ),
       workMode: latest?.workSchedule?.workMode ?? "",
-      remoteDaysPerWeek: String(latest?.workSchedule?.remoteDaysPerWeek ?? ""),
+      remoteDaysPerWeek: String(
+        latest?.workSchedule?.remoteDaysPerWeek ??
+          latest?.benefits?.find((b) => b.categoryId === "benefit_remote")?.numericValue ??
+          "",
+      ),
       benefits: benefitRecord(latest?.benefits ?? []),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -736,368 +826,509 @@ export default function ActivityEditor() {
           </button>
         </div>
       )}
-      <form className={styles.form} onSubmit={saveActivity} noValidate>
-        <div className={styles.formHeading}>
-          <h2>
-            {snapshotActivityId
-              ? "Ajouter un relevé à cette activité"
-              : editingId
-                ? "Mettre à jour votre relevé"
-                : "Ajouter une activité"}
-          </h2>
-          {snapshotActivityId && <p>Le relevé précédent restera dans votre historique.</p>}
-        </div>
-
-        {!snapshotActivityId && (
-          <fieldset>
-            <legend>Le rôle</legend>
-            <div className={styles.fieldGrid}>
-              <Field label="Relation de travail" error={fieldErrors.employmentRelation}>
-                <select
-                  required
-                  value={form.employmentRelation}
-                  onChange={(event) => setForm({ ...form, employmentRelation: event.target.value })}
-                >
-                  <option value="">Choisir…</option>
-                  {Object.entries(relationLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Domaine professionnel" error={fieldErrors.domainCategoryId}>
-                <select
-                  required
-                  value={form.domainCategoryId}
-                  onChange={(event) =>
-                    setForm({
-                      ...form,
-                      domainCategoryId: event.target.value,
-                      occupationCategoryId: "",
-                    })
-                  }
-                >
-                  <option value="">Choisir…</option>
-                  {domains.map((domain) => (
-                    <option key={domain.id} value={domain.id}>
-                      {domain.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {form.domainCategoryId === "domain_other" && (
-                <Field
-                  label="Votre domaine, avec vos mots"
-                  error={fieldErrors.otherDomainValue}
-                  wide
-                >
-                  <input
-                    required
-                    value={form.otherDomainValue}
-                    onChange={(event) => setForm({ ...form, otherDomainValue: event.target.value })}
-                  />
-                </Field>
-              )}
-              <Field label="Métier" error={fieldErrors.occupationCategoryId}>
-                <select
-                  required
-                  value={form.occupationCategoryId}
-                  onChange={(event) =>
-                    setForm({ ...form, occupationCategoryId: event.target.value })
-                  }
-                >
-                  <option value="">Choisir…</option>
-                  {occupations.map((occupation) => (
-                    <option key={occupation.id} value={occupation.id}>
-                      {occupation.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {isOtherOccupation(form.occupationCategoryId) && (
-                <Field
-                  label="Votre métier, avec vos mots"
-                  error={fieldErrors.otherOccupationValue}
-                  wide
-                >
-                  <input
-                    required
-                    value={form.otherOccupationValue}
-                    onChange={(event) =>
-                      setForm({ ...form, otherOccupationValue: event.target.value })
-                    }
-                  />
-                </Field>
-              )}
-              <Field label="Intitulé de poste" error={fieldErrors.jobTitle} wide>
-                <input
-                  required
-                  placeholder="Ex. Lead Data Engineer"
-                  value={form.jobTitle}
-                  onChange={(event) => setForm({ ...form, jobTitle: event.target.value })}
-                />
-              </Field>
-              <Field label="Secteur d’activité" error={fieldErrors.sectorCategoryId}>
-                <select
-                  required
-                  value={form.sectorCategoryId}
-                  onChange={(event) => setForm({ ...form, sectorCategoryId: event.target.value })}
-                >
-                  <option value="">Choisir…</option>
-                  {sectors.map((sector) => (
-                    <option key={sector.id} value={sector.id}>
-                      {sector.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {form.sectorCategoryId === "sector_other" && (
-                <Field
-                  label="Votre secteur, avec vos mots"
-                  error={fieldErrors.otherSectorValue}
-                  wide
-                >
-                  <input
-                    required
-                    value={form.otherSectorValue}
-                    onChange={(event) => setForm({ ...form, otherSectorValue: event.target.value })}
-                  />
-                </Field>
-              )}
-              <Field label="Nature de l’organisation" error={fieldErrors.organizationNature}>
-                <select
-                  value={form.organizationNature}
-                  onChange={(event) => setForm({ ...form, organizationNature: event.target.value })}
-                >
-                  <option value="">Non renseignée</option>
-                  {Object.entries(organizationNatureLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Organisation employeuse" hint="Facultatif" wide>
-                <input
-                  value={form.employerName}
-                  onChange={(event) => setForm({ ...form, employerName: event.target.value })}
-                />
-              </Field>
-              <Field label="Pays d’emploi" error={fieldErrors.employmentCountryCode}>
-                <input
-                  required
-                  maxLength={2}
-                  value={form.employmentCountryCode}
-                  onChange={(event) =>
-                    setForm({ ...form, employmentCountryCode: event.target.value.toUpperCase() })
-                  }
-                />
-              </Field>
-              <Field label="Début de l’activité" hint="Facultatif">
-                <input
-                  type="date"
-                  value={form.startedOn}
-                  onChange={(event) => setForm({ ...form, startedOn: event.target.value })}
-                />
-              </Field>
-            </div>
-          </fieldset>
-        )}
-
-        <fieldset>
-          <legend>Le relevé</legend>
-          <div className={styles.fieldGrid}>
-            <Field label="Date d’observation" error={fieldErrors.observedOn}>
-              <input
-                required
-                type="date"
-                value={form.observedOn}
-                onChange={(event) => setForm({ ...form, observedOn: event.target.value })}
-              />
-            </Field>
-            <Field label="Salaire fixe annuel" hint="Brut · montant perçu">
-              <div className={styles.moneyInput}>
-                <input
-                  required
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={form.fixedCompensationEuros}
-                  onChange={(event) =>
-                    setForm({ ...form, fixedCompensationEuros: event.target.value })
-                  }
-                />
-                <span>{form.compensationCurrency}</span>
-              </div>
-            </Field>
-            <Field label="Devise de rémunération" error={fieldErrors.compensationCurrency}>
-              <select
-                value={form.compensationCurrency}
-                onChange={(event) => setForm({ ...form, compensationCurrency: event.target.value })}
-              >
-                {["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "JPY"].map((currency) => (
-                  <option key={currency} value={currency}>
-                    {currency}
-                  </option>
-                ))}
-              </select>
-            </Field>
+      {created ? (
+        <section className={styles.form}>
+          <div className={styles.formHeading}>
+            <h2>Vous avez une autre activité ?</h2>
           </div>
-          <label className={styles.checkRow}>
-            <input
-              type="checkbox"
-              checked={form.variableCompensationKnown}
-              onChange={(event) =>
-                setForm({ ...form, variableCompensationKnown: event.target.checked })
-              }
-            />
-            <span>Je connais ma part variable annuelle</span>
-          </label>
-          {form.variableCompensationKnown && (
-            <Field label="Part variable annuelle" error={fieldErrors.variableCompensationEuros}>
-              <div className={styles.moneyInput}>
-                <input
-                  required
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={form.variableCompensationEuros}
-                  onChange={(event) =>
-                    setForm({ ...form, variableCompensationEuros: event.target.value })
-                  }
-                />
-                <span>{form.compensationCurrency}</span>
-              </div>
-            </Field>
-          )}
-          <div className={styles.fieldGrid}>
-            <Field label="Quotité de travail" hint="Pourcentage">
-              <input
-                type="number"
-                min="1"
-                max="100"
-                step="0.01"
-                value={form.workRatioPercent}
-                onChange={(event) => setForm({ ...form, workRatioPercent: event.target.value })}
-              />
-            </Field>
-            <Field label="Durée hebdomadaire" hint="Heures">
-              <input
-                type="number"
-                min="0.5"
-                max="35"
-                step="0.5"
-                value={form.weeklyHours}
-                onChange={(event) => setForm({ ...form, weeklyHours: event.target.value })}
-              />
-            </Field>
-            <Field label="Organisation du travail">
-              <select
-                value={form.workMode}
-                onChange={(event) => setForm({ ...form, workMode: event.target.value })}
-              >
-                <option value="">Non renseignée</option>
-                <option value="onsite">Sur site</option>
-                <option value="hybrid">Hybride</option>
-                <option value="full_remote">Télétravail complet</option>
-              </select>
-            </Field>
-            <Field label="Télétravail" hint="Jours par semaine">
-              <input
-                type="number"
-                min="0"
-                max="5"
-                step="0.5"
-                value={form.remoteDaysPerWeek}
-                onChange={(event) => setForm({ ...form, remoteDaysPerWeek: event.target.value })}
-              />
-            </Field>
-          </div>
-          <div className={styles.baseline}>
-            <span>Base de comparaison</span>
-            <strong>Original conservé · conversion EUR et équivalent temps plein séparés</strong>
-          </div>
-        </fieldset>
-
-        {benefitOptions.length > 0 && (
-          <fieldset>
-            <legend>Les avantages</legend>
-            <p className={styles.sectionIntro}>
-              Sélectionnez uniquement ce qui s’applique ; la valeur demandée dépend de l’avantage.
-            </p>
-            <div className={styles.benefitGrid}>
-              {benefitOptions.map((benefit) => (
-                <BenefitField
-                  key={benefit.id}
-                  option={benefit}
-                  value={form.benefits[benefit.id]}
-                  compensationCurrency={form.compensationCurrency}
-                  onChange={(value) =>
-                    setForm({
-                      ...form,
-                      benefits: value
-                        ? { ...form.benefits, [benefit.id]: value }
-                        : Object.fromEntries(
-                            Object.entries(form.benefits).filter(([id]) => id !== benefit.id),
-                          ),
-                    })
-                  }
-                />
-              ))}
-            </div>
-          </fieldset>
-        )}
-
-        {pendingSuggestion && (
-          <aside className={styles.suggestion} aria-live="polite">
-            <span aria-hidden="true">≈</span>
-            <div>
-              <strong>Une catégorie proche existe</strong>
-              <p>
-                « {pendingSuggestion.rawValue} » ressemble à «{" "}
-                {pendingSuggestion.suggestedCategory.label} ». C’est vous qui choisissez.
-              </p>
-              <div>
-                <button type="button" onClick={() => void decideSuggestion("accept")}>
-                  Utiliser cette catégorie
-                </button>
-                <button type="button" onClick={() => void decideSuggestion("decline")}>
-                  Conserver ma saisie
-                </button>
-              </div>
-            </div>
-          </aside>
-        )}
-        {error && <p className={styles.error}>{error}</p>}
-        <div className={styles.actions}>
-          {(editingId || snapshotActivityId) && (
+          <div className={styles.actions}>
             <button
               type="button"
               className={styles.secondaryButton}
               onClick={() => {
-                setEditingId(null);
-                setSnapshotActivityId(null);
-                setForm(emptyForm());
+                setCreated(false);
+                setNotice("");
               }}
             >
-              Annuler
+              Ajouter une autre activité
             </button>
-          )}
-          <button type="submit" className={styles.primaryButton} disabled={saving}>
-            {saving
-              ? "Enregistrement…"
-              : snapshotActivityId
-                ? "Enregistrer le nouveau relevé"
+            <a className={styles.primaryButton} href="/explorer">
+              Explorer les données des autres alumni
+            </a>
+          </div>
+        </section>
+      ) : (
+        <form className={styles.form} onSubmit={saveActivity} noValidate>
+          <div className={styles.formHeading}>
+            <h2>
+              {snapshotActivityId
+                ? "Ajouter un relevé à cette activité"
                 : editingId
-                  ? "Enregistrer la correction"
-                  : "Ajouter l’activité"}
-            <span aria-hidden="true">→</span>
-          </button>
-        </div>
-      </form>
+                  ? "Mettre à jour votre relevé"
+                  : "Ajouter une activité"}
+            </h2>
+            {snapshotActivityId && <p>Le relevé précédent restera dans votre historique.</p>}
+          </div>
 
-      <section className={styles.registry} aria-labelledby="registry-title">
+          {!snapshotActivityId && (
+            <fieldset>
+              <legend>Le rôle</legend>
+              <div className={styles.fieldGrid}>
+                <Field label="Relation de travail" error={fieldErrors.employmentRelation}>
+                  <select
+                    required
+                    value={form.employmentRelation}
+                    onChange={(event) =>
+                      setForm({ ...form, employmentRelation: event.target.value })
+                    }
+                  >
+                    <option value="">Choisir…</option>
+                    {Object.entries(relationLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Intitulé de poste" error={fieldErrors.jobTitle} wide>
+                  <input
+                    required
+                    placeholder="Ex. Lead Data Engineer"
+                    value={form.jobTitle}
+                    onChange={(event) => updateTitle(event.target.value)}
+                  />
+                </Field>
+                <Field label="Domaine professionnel" error={fieldErrors.domainCategoryId}>
+                  <select
+                    required
+                    value={form.domainCategoryId}
+                    onChange={(event) =>
+                      setForm({
+                        ...form,
+                        domainCategoryId: event.target.value,
+                        occupationCategoryId: "",
+                      })
+                    }
+                  >
+                    <option value="">Choisir…</option>
+                    {domains.map((domain) => (
+                      <option key={domain.id} value={domain.id}>
+                        {domain.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {form.domainCategoryId === "domain_other" && (
+                  <Field
+                    label="Votre domaine, avec vos mots"
+                    error={fieldErrors.otherDomainValue}
+                    wide
+                  >
+                    <input
+                      required
+                      value={form.otherDomainValue}
+                      onChange={(event) =>
+                        setForm({ ...form, otherDomainValue: event.target.value })
+                      }
+                    />
+                  </Field>
+                )}
+                <Field label="Métier" error={fieldErrors.occupationCategoryId}>
+                  <select
+                    required
+                    value={form.occupationCategoryId}
+                    onChange={(event) =>
+                      setForm({ ...form, occupationCategoryId: event.target.value })
+                    }
+                  >
+                    <option value="">Choisir…</option>
+                    {occupations.map((occupation) => (
+                      <option key={occupation.id} value={occupation.id}>
+                        {occupation.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {isOtherOccupation(form.occupationCategoryId) && (
+                  <Field
+                    label="Votre métier, avec vos mots"
+                    error={fieldErrors.otherOccupationValue}
+                    wide
+                  >
+                    <input
+                      required
+                      value={form.otherOccupationValue}
+                      onChange={(event) =>
+                        setForm({ ...form, otherOccupationValue: event.target.value })
+                      }
+                    />
+                  </Field>
+                )}
+                <Field label="Organisation employeuse" hint="Facultatif" wide>
+                  <input
+                    value={form.employerName}
+                    onChange={(event) => updateEmployer(event.target.value)}
+                  />
+                </Field>
+                <Field label="Secteur d’activité" error={fieldErrors.sectorCategoryId}>
+                  <select
+                    required
+                    value={form.sectorCategoryId}
+                    onChange={(event) => setForm({ ...form, sectorCategoryId: event.target.value })}
+                  >
+                    <option value="">Choisir…</option>
+                    {sectors.map((sector) => (
+                      <option key={sector.id} value={sector.id}>
+                        {sector.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {form.sectorCategoryId === "sector_other" && (
+                  <Field
+                    label="Votre secteur, avec vos mots"
+                    error={fieldErrors.otherSectorValue}
+                    wide
+                  >
+                    <input
+                      required
+                      value={form.otherSectorValue}
+                      onChange={(event) =>
+                        setForm({ ...form, otherSectorValue: event.target.value })
+                      }
+                    />
+                  </Field>
+                )}
+                <Field label="Nature de l’organisation" error={fieldErrors.organizationNature}>
+                  <select
+                    value={form.organizationNature}
+                    onChange={(event) =>
+                      setForm({ ...form, organizationNature: event.target.value })
+                    }
+                  >
+                    <option value="">Non renseignée</option>
+                    {Object.entries(organizationNatureLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Pays d’emploi" error={fieldErrors.employmentCountryCode}>
+                  <select
+                    value={otherCountry ? "other" : form.employmentCountryCode}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        employmentCountryCode: e.target.value === "other" ? "" : e.target.value,
+                        workRegionCode: null,
+                      })
+                    }
+                  >
+                    {nearbyCountries.map((c) => (
+                      <option key={c} value={c}>
+                        {countryLabel(c)}
+                      </option>
+                    ))}
+                    <option value="other">Autre pays</option>
+                  </select>
+                </Field>
+                {otherCountry && (
+                  <Field label="Autre pays">
+                    <input
+                      list="countries"
+                      placeholder="Ex. Canada"
+                      value={form.employmentCountryCode}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          employmentCountryCode: e.target.value,
+                          workRegionCode: null,
+                        })
+                      }
+                    />
+                    <datalist id="countries">
+                      {countries.map((c) => (
+                        <option key={c.code} value={c.label} />
+                      ))}
+                    </datalist>
+                  </Field>
+                )}
+                {code === "FR" && (
+                  <Field label="Région de travail" error={fieldErrors.workRegionCode}>
+                    <select
+                      value={form.workRegionCode ?? ""}
+                      onChange={(e) => setForm({ ...form, workRegionCode: e.target.value })}
+                    >
+                      <option value="">Non renseignée</option>
+                      {frenchRegions.map(([id, label]) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                <Field label="Début de l’activité" hint="Facultatif">
+                  <input
+                    type="date"
+                    value={form.startedOn}
+                    onChange={(event) => setForm({ ...form, startedOn: event.target.value })}
+                  />
+                </Field>
+              </div>
+            </fieldset>
+          )}
+
+          <fieldset>
+            <legend>Le relevé</legend>
+            <div className={styles.fieldGrid}>
+              <Field label="Date d’observation" error={fieldErrors.observedOn}>
+                <input
+                  required
+                  type="date"
+                  value={form.observedOn}
+                  onChange={(event) => setForm({ ...form, observedOn: event.target.value })}
+                />
+              </Field>
+              <Field
+                label="Salaire fixe annuel"
+                hint="Brut · montant perçu"
+                error={fieldErrors.fixedCompensationEuros}
+              >
+                <div className={styles.moneyInput}>
+                  <input
+                    required
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={form.fixedCompensationEuros}
+                    onChange={(event) =>
+                      setForm({ ...form, fixedCompensationEuros: event.target.value })
+                    }
+                  />
+                  <span>{form.compensationCurrency}</span>
+                </div>
+              </Field>
+              <Field label="Devise de rémunération" error={fieldErrors.compensationCurrency}>
+                <select
+                  value={form.compensationCurrency}
+                  onChange={(event) =>
+                    setForm({ ...form, compensationCurrency: event.target.value })
+                  }
+                >
+                  {["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "JPY"].map((currency) => (
+                    <option key={currency} value={currency}>
+                      {currency}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <label className={styles.checkRow}>
+              <input
+                type="checkbox"
+                checked={form.variableCompensationKnown}
+                onChange={(event) =>
+                  setForm({ ...form, variableCompensationKnown: event.target.checked })
+                }
+              />
+              <span>Je connais ma part variable annuelle</span>
+            </label>
+            {form.variableCompensationKnown && (
+              <Field label="Part variable annuelle" error={fieldErrors.variableCompensationEuros}>
+                <div className={styles.moneyInput}>
+                  <input
+                    required
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={form.variableCompensationEuros}
+                    onChange={(event) =>
+                      setForm({ ...form, variableCompensationEuros: event.target.value })
+                    }
+                  />
+                  <span>{form.compensationCurrency}</span>
+                </div>
+              </Field>
+            )}
+            <div className={styles.fieldGrid}>
+              <Field
+                label="Quotité de travail"
+                hint=" % · base 35 h"
+                error={fieldErrors.workSchedule}
+              >
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  step="0.01"
+                  value={form.workRatioPercent}
+                  onChange={(event) => setForm({ ...form, workRatioPercent: event.target.value })}
+                  onBlur={() => {
+                    const ratio = Number(form.workRatioPercent);
+                    if (ratio > 0 && ratio < 100 && Number(form.weeklyHours) >= 35)
+                      setForm({
+                        ...form,
+                        weeklyHours: String(Math.round((ratio * 35 * 60) / 100) / 60),
+                      });
+                  }}
+                />
+              </Field>
+              <Field label="Durée hebdomadaire" hint="Heures">
+                <input
+                  type="number"
+                  min="0.5"
+                  max="168"
+                  step="0.5"
+                  value={form.weeklyHours}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      weeklyHours: event.target.value,
+                      workRatioPercent: event.target.value
+                        ? String(
+                            Math.min(
+                              100,
+                              Math.round((Number(event.target.value) * 10000) / 35) / 100,
+                            ),
+                          )
+                        : "",
+                    })
+                  }
+                />
+              </Field>
+              <Field label="Organisation du travail">
+                <select
+                  value={form.workMode}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      workMode: event.target.value,
+                      remoteDaysPerWeek:
+                        event.target.value === "onsite"
+                          ? "0"
+                          : event.target.value === "full_remote"
+                            ? "5"
+                            : form.workMode === "hybrid"
+                              ? form.remoteDaysPerWeek
+                              : "",
+                    })
+                  }
+                >
+                  <option value="">Non renseignée</option>
+                  <option value="onsite">Sur site</option>
+                  <option value="hybrid">Hybride</option>
+                  <option value="full_remote">Télétravail complet</option>
+                </select>
+              </Field>
+              <Field
+                label="Télétravail"
+                hint="Jours par semaine"
+                error={fieldErrors.remoteDaysPerWeek}
+              >
+                <input
+                  type="number"
+                  min="0"
+                  max="5"
+                  step="0.5"
+                  value={form.remoteDaysPerWeek}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      remoteDaysPerWeek: event.target.value,
+                      workMode:
+                        event.target.value === ""
+                          ? ""
+                          : Number(event.target.value) === 0
+                            ? "onsite"
+                            : Number(event.target.value) === 5
+                              ? "full_remote"
+                              : "hybrid",
+                    })
+                  }
+                />
+              </Field>
+            </div>
+            <div className={styles.baseline}>
+              <span>Base de comparaison</span>
+              <strong>Original conservé · conversion EUR et équivalent temps plein séparés</strong>
+            </div>
+          </fieldset>
+
+          {benefitOptions.length > 0 && (
+            <fieldset>
+              <legend>Les avantages</legend>
+              <p className={styles.sectionIntro}>
+                Sélectionnez uniquement ce qui s’applique ; la valeur demandée dépend de l’avantage.
+              </p>
+              <div className={styles.benefitGrid}>
+                {benefitOptions.map((benefit) => (
+                  <BenefitField
+                    key={benefit.id}
+                    option={benefit}
+                    value={form.benefits[benefit.id]}
+                    compensationCurrency={form.compensationCurrency}
+                    onChange={(value) =>
+                      setForm({
+                        ...form,
+                        benefits: value
+                          ? { ...form.benefits, [benefit.id]: value }
+                          : Object.fromEntries(
+                              Object.entries(form.benefits).filter(([id]) => id !== benefit.id),
+                            ),
+                      })
+                    }
+                  />
+                ))}
+              </div>
+            </fieldset>
+          )}
+
+          {pendingSuggestion && (
+            <aside className={styles.suggestion} aria-live="polite">
+              <span aria-hidden="true">≈</span>
+              <div>
+                <strong>Une catégorie proche existe</strong>
+                <p>
+                  « {pendingSuggestion.rawValue} » ressemble à «{" "}
+                  {pendingSuggestion.suggestedCategory.label} ». C’est vous qui choisissez.
+                </p>
+                <div>
+                  <button type="button" onClick={() => void decideSuggestion("accept")}>
+                    Utiliser cette catégorie
+                  </button>
+                  <button type="button" onClick={() => void decideSuggestion("decline")}>
+                    Conserver ma saisie
+                  </button>
+                </div>
+              </div>
+            </aside>
+          )}
+          {error && (
+            <p role="alert" className={styles.error}>
+              {error}
+            </p>
+          )}
+          <div className={styles.actions}>
+            {(editingId || snapshotActivityId) && (
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => {
+                  setEditingId(null);
+                  setSnapshotActivityId(null);
+                  setForm(emptyForm());
+                }}
+              >
+                Annuler
+              </button>
+            )}
+            <button type="submit" className={styles.primaryButton} disabled={saving}>
+              {saving
+                ? "Enregistrement…"
+                : snapshotActivityId
+                  ? "Enregistrer le nouveau relevé"
+                  : editingId
+                    ? "Enregistrer la correction"
+                    : "Ajouter l’activité"}
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      <section id="activites" className={styles.registry} aria-labelledby="registry-title">
         <div className={styles.registryHeading}>
           <h2 id="registry-title">Mes activités</h2>
           <span>{activities.length}</span>
@@ -1115,6 +1346,12 @@ export default function ActivityEditor() {
                 const currentSnapshot = (history.snapshots[0] ??
                   fallbackHistory(activity).snapshots[0])!;
                 const freshness = freshnessLabel(history.freshness.status);
+                const visibleBenefits =
+                  currentSnapshot.benefits?.filter(
+                    (b) =>
+                      b.categoryId !== "benefit_remote" ||
+                      currentSnapshot.workSchedule?.remoteDaysPerWeek == null,
+                  ) ?? [];
                 return (
                   <>
                     <div className={styles.activityTopline}>
@@ -1211,9 +1448,9 @@ export default function ActivityEditor() {
                         </div>
                       )}
                     </dl>
-                    {(currentSnapshot.benefits?.length ?? 0) > 0 && (
+                    {visibleBenefits.length > 0 && (
                       <ul className={styles.benefitSummary} aria-label="Avantages déclarés">
-                        {currentSnapshot.benefits!.map((benefit) => (
+                        {visibleBenefits.map((benefit) => (
                           <li key={benefit.id ?? benefit.categoryId}>
                             <strong>{benefit.label ?? "Avantage"}</strong>
                             <span>{formatBenefit(benefit)}</span>
@@ -1452,6 +1689,18 @@ function BenefitField({
   );
 }
 
+function saveError(
+  status: number,
+  error?: { message?: string; fields?: Record<string, string>; code?: string },
+) {
+  const fields = Object.values(error?.fields ?? {});
+  if (fields.length) return fields.join(" ");
+  if (error?.message) return error.message;
+  if (status === 401 || status === 403) return "Votre session a expiré. Reconnectez-vous.";
+  if (error?.code === "activity_closed") return "Cette activité est déjà clôturée.";
+  if (status === 409) return "Cette activité a changé. Actualisez la page avant de réessayer.";
+  return "Enregistrement impossible (erreur " + status + "). Réessayez dans quelques instants.";
+}
 function emptyForm(): ActivityForm {
   return {
     employmentRelation: "",
@@ -1484,16 +1733,18 @@ function benefitRecord(values: BenefitValue[]): Record<string, BenefitValue> {
 }
 
 function selectedBenefits(values: Record<string, BenefitValue>): BenefitValue[] {
-  return Object.values(values).map((value) => ({
-    categoryId: value.categoryId,
-    rawLabel: value.rawLabel || null,
-    numericValue: value.numericValue ?? null,
-    amount: value.amount ?? null,
-    currency: value.currency || null,
-    textValue: value.textValue || null,
-    present: value.present ?? null,
-    employerSharePercent: value.employerSharePercent ?? null,
-  }));
+  return Object.values(values)
+    .filter((b) => b.categoryId !== "benefit_remote")
+    .map((value) => ({
+      categoryId: value.categoryId,
+      rawLabel: value.rawLabel || null,
+      numericValue: value.numericValue ?? null,
+      amount: value.amount ?? null,
+      currency: value.currency || null,
+      textValue: value.textValue || null,
+      present: value.present ?? null,
+      employerSharePercent: value.employerSharePercent ?? null,
+    }));
 }
 
 function numberOrNull(value: string): number | null {
@@ -1602,6 +1853,7 @@ function fallbackHistory(activity: Activity): ActivityHistory {
         organizationNature: activity.organizationNature,
         sector: activity.sector,
         employmentCountryCode: activity.employmentCountryCode,
+        workRegionCode: activity.workRegionCode,
         fixedCompensationEuros: activity.currentSnapshot.fixedCompensationEuros,
         variableCompensationKnown: activity.currentSnapshot.variableCompensationKnown,
         variableCompensationEuros: activity.currentSnapshot.variableCompensationEuros,

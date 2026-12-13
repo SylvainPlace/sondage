@@ -8,6 +8,50 @@ import ActivityEditor from "./ActivityEditor";
 describe("ActivityEditor taxonomy selection", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("suggests editable categories, records remote days once and explains a rejected save", async () => {
+    const payload = activityPayload();
+    payload.options.benefits.push({
+      id: "benefit_remote",
+      label: "Télétravail",
+      valueType: "count",
+      defaultUnit: "days_per_week",
+    });
+    const api = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(payload))
+      .mockResolvedValueOnce(
+        Response.json({ error: { fields: { observedOn: "Date invalide" } } }, { status: 422 }),
+      );
+    vi.stubGlobal("fetch", api);
+    render(<ActivityEditor />);
+    await screen.findByText("Ajouter une activité");
+    function change(label: RegExp, value: string) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
+    change(/Intitulé de poste/, "Développeuse backend senior");
+    expect(screen.getByLabelText("Métier")).toHaveValue("occupation_backend");
+    change(/Organisation employeuse/, "CHU de Lille");
+    expect(screen.getByLabelText("Nature de l’organisation")).toHaveValue("public");
+    change(/Région de travail/, "FR-HDF");
+    change(/Durée hebdomadaire/, "28");
+    expect(screen.getByLabelText(/Quotité/)).toHaveValue(80);
+    change(/Durée hebdomadaire/, "39");
+    expect(screen.getByLabelText(/Quotité/)).toHaveValue(100);
+    change(/^Télétravail/, "2");
+    change(/Salaire fixe annuel/, "47000");
+    fireEvent.click(screen.getByRole("button", { name: /Ajouter l’activité/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Date invalide");
+    expect(JSON.parse(api.mock.calls[1]![1].body)).toMatchObject({
+      workRegionCode: "FR-HDF",
+      workMode: "hybrid",
+      remoteDaysPerWeek: 2,
+      benefits: [],
+    });
+    change(/Pays d’emploi/, "other");
+    expect(screen.queryByLabelText(/Région de travail/)).toBeNull();
+    change(/Autre pays/, "Canada");
+  });
+
   it("limits occupations by domain and opens exact free-text fields for other values", async () => {
     vi.stubGlobal(
       "fetch",

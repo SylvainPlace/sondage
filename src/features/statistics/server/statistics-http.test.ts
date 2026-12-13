@@ -26,6 +26,30 @@ describe("POST /api/statistics", () => {
 
   afterEach(async () => database.dispose());
 
+  it("filters exact graduation years and masks small historical groups", async () => {
+    await database.db.prepare("UPDATE legacy_survey_response SET graduation_year=2023").run();
+    const handler = createStatisticsHandler(dependencies());
+    const select = async (year: string) =>
+      (
+        await handler(
+          statisticsRequest({
+            dimensions: [],
+            measures: ["total_compensation"],
+            period: "historical",
+            filters: { graduationYears: [year] },
+          }),
+        )
+      ).json();
+    expect(await select("2023")).toMatchObject({ historical: { sampleSize: 3 } });
+    expect(await select("2024")).toMatchObject({ historical: { sampleSize: 0 } });
+    await database.db
+      .prepare("UPDATE legacy_survey_response SET graduation_year=2024 WHERE id='legacy_1'")
+      .run();
+    expect(await select("2023")).toMatchObject({
+      historical: { sampleSize: 0, totalCompensation: { medianEuros: null } },
+    });
+  });
+
   it("masks two distinct current alumni after filtering even when one owns several snapshots", async () => {
     await insertSnapshot("snapshot_1_old", "activity_1", "2025-01-01", 1_000_000);
     const handler = createStatisticsHandler(dependencies());

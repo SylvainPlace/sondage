@@ -1,5 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 
+import { validRegion } from "@/lib/work-location";
 import { SessionRepository } from "@/features/accounts/server/session-repository";
 import { authenticateSession } from "@/features/accounts/server/session-service";
 import {
@@ -32,6 +33,7 @@ export interface ActivitySnapshotInput {
   jobTitle: string;
   sectorCategoryId: string;
   employmentCountryCode: string;
+  workRegionCode?: string | null;
   observedOn?: string;
   compensationCurrency?: string;
   fixedCompensationAmount?: number;
@@ -67,6 +69,7 @@ interface SnapshotRow {
   sector_id: string;
   sector_label: string;
   employment_country_code: string;
+  work_region_code: string | null;
   fixed_compensation_minor: number;
   variable_compensation_minor: number | null;
   fixed_compensation_eur_minor: number;
@@ -198,23 +201,21 @@ export function createActivityHistoryHandler(
       observedOn,
       exchangeRateProvider,
       createBenefitId,
-    ).catch(() => null);
-    if (!normalized) {
-      return invalidSnapshot({ compensation: "La conversion ou les conditions sont invalides." });
-    }
+    ).catch(snapshotInputError);
+    if ("error" in normalized) return invalidSnapshot(normalized.error);
     const snapshotId = createSnapshotId();
     await dependencies.db.batch([
       dependencies.db
         .prepare(
           `INSERT INTO situation_snapshot (
            id, activity_id, observed_on, recorded_at, job_title, employment_relation,
-           organization_nature, sector_category_id, employment_country_code,
+           organization_nature, sector_category_id, employment_country_code, work_region_code,
            fixed_compensation_minor, variable_compensation_minor, compensation_currency,
            fixed_compensation_eur_minor, variable_compensation_eur_minor,
            total_compensation_fte_eur_minor, exchange_rate_millionths,
            exchange_rate_date, exchange_rate_source, work_ratio_basis_points, weekly_minutes,
            work_mode, remote_days_per_week_scaled, source, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'alumni', ?)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'alumni', ?)`,
         )
         .bind(
           snapshotId,
@@ -226,6 +227,7 @@ export function createActivityHistoryHandler(
           input.organizationNature ?? null,
           input.sectorCategoryId,
           input.employmentCountryCode,
+          input.workRegionCode ?? null,
           normalized.fixedMinor,
           normalized.variableMinor,
           normalized.currency,
@@ -282,7 +284,7 @@ async function loadHistory(
       .prepare(
         `SELECT snapshot.id, snapshot.observed_on, snapshot.recorded_at,
                 snapshot.job_title, snapshot.employment_relation,
-                snapshot.organization_nature, snapshot.employment_country_code,
+                snapshot.organization_nature, snapshot.employment_country_code, snapshot.work_region_code,
                 snapshot.fixed_compensation_minor, snapshot.variable_compensation_minor,
                 snapshot.fixed_compensation_eur_minor,
                 snapshot.variable_compensation_eur_minor,
@@ -348,7 +350,7 @@ async function loadSnapshot(db: D1Database, snapshotId: string) {
     .prepare(
       `SELECT snapshot.id, snapshot.observed_on, snapshot.recorded_at,
               snapshot.job_title, snapshot.employment_relation,
-              snapshot.organization_nature, snapshot.employment_country_code,
+              snapshot.organization_nature, snapshot.employment_country_code, snapshot.work_region_code,
               snapshot.fixed_compensation_minor, snapshot.variable_compensation_minor,
               snapshot.fixed_compensation_eur_minor,
               snapshot.variable_compensation_eur_minor,
@@ -380,6 +382,7 @@ function toSnapshot(row: SnapshotRow, benefits: BenefitRow[]) {
     organizationNature: row.organization_nature,
     sector: { id: row.sector_id, label: row.sector_label },
     employmentCountryCode: row.employment_country_code,
+    ...(row.work_region_code ? { workRegionCode: row.work_region_code } : {}),
     fixedCompensation: {
       amount: minorToAmount(row.fixed_compensation_minor, row.compensation_currency),
       minor: row.fixed_compensation_minor,
@@ -419,6 +422,23 @@ function toSnapshot(row: SnapshotRow, benefits: BenefitRow[]) {
     workRatioPercent: row.work_ratio_basis_points / 100,
     weeklyHours: row.weekly_minutes / 60,
     currency: row.compensation_currency,
+  };
+}
+
+export function snapshotInputError(cause: unknown): { error: Record<string, string> } {
+  if (cause instanceof RangeError && /benefit|employer share/i.test(cause.message)) {
+    return {
+      error: {
+        benefits:
+          "Vérifiez les avantages cochés. Indiquez un montant, une quantité ou une description pour chacun et une part employeur entre 0 et 100 %.",
+      },
+    };
+  }
+  return {
+    error: {
+      compensation:
+        "Impossible de convertir le salaire. Vérifiez la devise, les montants et la date d’observation.",
+    },
   };
 }
 
@@ -462,7 +482,12 @@ export async function normalizeSnapshotInput(
     variableEurMinor === null ? fixedEurMinor : fixedEurMinor + variableEurMinor;
   const remoteDaysScaled =
     input.remoteDaysPerWeek == null ? null : remoteDaysToScaled(input.remoteDaysPerWeek);
-  const benefits = await normalizeBenefits(db, input.benefits ?? [], currency, createBenefitId);
+  const inputs = (input.benefits ?? []).filter(
+    (b) => remoteDaysScaled === null || b.categoryId !== "benefit_remote",
+  );
+  if (remoteDaysScaled !== null && remoteDaysScaled > 0)
+    inputs.push({ categoryId: "benefit_remote", numericValue: remoteDaysScaled / 10 });
+  const benefits = await normalizeBenefits(db, inputs, currency, createBenefitId);
   return {
     currency,
     fixedMinor,
@@ -655,6 +680,8 @@ async function validateSnapshotInput(
   if (typeof input.jobTitle !== "string" || input.jobTitle.trim().length === 0) {
     fields.jobTitle = "Indiquez votre intitulé de poste.";
   }
+  if (!validRegion(input.employmentCountryCode, input.workRegionCode))
+    fields.workRegionCode = "Choisissez une région française valide.";
   if (!isCountryCode(input.employmentCountryCode)) {
     fields.employmentCountryCode = "Indiquez un code pays à deux lettres.";
   }
@@ -695,7 +722,8 @@ async function validateSnapshotInput(
       weeklyHours: typeof input.weeklyHours === "number" ? input.weeklyHours : undefined,
     });
   } catch {
-    fields.workSchedule = "La quotité et la durée hebdomadaire sont incohérentes.";
+    fields.workSchedule =
+      "Vérifiez la durée hebdomadaire (0 à 168 h, hors zéro) et la quotité (plus de 0 à 100 %). À partir de 35 h, indiquez 100 %.";
   }
   if (input.workMode != null && !WORK_MODES.has(String(input.workMode))) {
     fields.workMode = "Choisissez une organisation du travail valide.";

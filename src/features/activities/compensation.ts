@@ -64,9 +64,16 @@ export function deriveWorkSchedule(input: WorkScheduleInput): WorkSchedule {
     input.workRatioPercent == null ? null : percentToBasisPoints(input.workRatioPercent);
   const weeklyMinutes = input.weeklyHours == null ? null : hoursToMinutes(input.weeklyHours);
   const ratioFromHours =
-    weeklyMinutes === null ? null : Math.round((weeklyMinutes * 10_000) / FULL_TIME_WEEKLY_MINUTES);
+    weeklyMinutes === null
+      ? null
+      : Math.min(10_000, Math.round((weeklyMinutes * 10_000) / FULL_TIME_WEEKLY_MINUTES));
 
-  if (ratio !== null && ratioFromHours !== null && ratio !== ratioFromHours) {
+  if (
+    ratio !== null &&
+    ratio < 10_000 &&
+    weeklyMinutes !== null &&
+    weeklyMinutes >= FULL_TIME_WEEKLY_MINUTES
+  ) {
     throw new RangeError("Work ratio and weekly hours are inconsistent.");
   }
 
@@ -84,7 +91,7 @@ export function remoteDaysToScaled(remoteDaysPerWeek: number): number {
     throw new RangeError("Invalid remote days per week.");
   }
   const scaled = remoteDaysPerWeek * 10;
-  if (!Number.isInteger(scaled)) {
+  if (!Number.isInteger(scaled) || scaled % 5 !== 0) {
     throw new RangeError("Remote days must use half-day increments.");
   }
   return scaled;
@@ -94,13 +101,13 @@ function percentToBasisPoints(percent: number): number {
   if (!Number.isFinite(percent) || percent <= 0 || percent > 100) {
     throw new RangeError("Invalid work ratio.");
   }
-  const basisPoints = percent * 100;
-  if (!Number.isInteger(basisPoints)) throw new RangeError("Invalid work ratio precision.");
+  const basisPoints = Math.round(percent * 100);
+  if (basisPoints / 100 !== percent) throw new RangeError("Invalid work ratio precision.");
   return basisPoints;
 }
 
 function hoursToMinutes(hours: number): number {
-  if (!Number.isFinite(hours) || hours <= 0 || hours > 35) {
+  if (!Number.isFinite(hours) || hours <= 0 || hours > 168) {
     throw new RangeError("Invalid weekly hours.");
   }
   const minutes = hours * 60;

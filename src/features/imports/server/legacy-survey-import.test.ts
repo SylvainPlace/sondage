@@ -23,6 +23,26 @@ describe("import du sondage historique", () => {
 
   afterEach(async () => database.dispose());
 
+  it("accepts all three variable bands used by the archived form", async () => {
+    const header = source.split("\n")[0];
+    const rows = ["Aucune", "Moins de 2k€", "Plus de 10k€"].map((band, i) =>
+      [2020 + i, "", "", "", "", "", "", "45–50k€", band, "", ""].join(";"),
+    );
+    const report = await importLegacySurvey({
+      db: database.db,
+      sourceName: "archive",
+      surveyObservedOn: "2026-11-15",
+      source: [header, ...rows].join("\n"),
+    });
+    expect(report.imported).toBe(3);
+    const result = await database.db
+      .prepare(
+        "SELECT variable_representative_eur_minor AS amount FROM legacy_survey_response ORDER BY source_row_number",
+      )
+      .all<{ amount: number }>();
+    expect(result.results.map((r) => r.amount)).toEqual([0, 100000, 1100000]);
+  });
+
   it("creates a verifiable anonymous batch and reports imported, ignored and invalid rows", async () => {
     const report = await importLegacySurvey({
       db: database.db,

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { countries, countryLabel, frenchRegions } from "@/lib/work-location";
 import AlumniSidebar from "@/components/navigation/AlumniSidebar";
 
 import styles from "./StatisticsExplorer.module.css";
@@ -83,27 +84,6 @@ const tabs: Array<{ key: TabKey; label: string; dimension: string | null }> = [
   { key: "geography", label: "Géographie", dimension: "geography" },
   { key: "benefits", label: "Avantages", dimension: "benefit" },
 ];
-const frenchRegions = [
-  ["FR-ARA", "Auvergne-Rhône-Alpes"],
-  ["FR-BFC", "Bourgogne-Franche-Comté"],
-  ["FR-BRE", "Bretagne"],
-  ["FR-CVL", "Centre-Val de Loire"],
-  ["FR-COR", "Corse"],
-  ["FR-GES", "Grand Est"],
-  ["FR-HDF", "Hauts-de-France"],
-  ["FR-IDF", "Île-de-France"],
-  ["FR-NOR", "Normandie"],
-  ["FR-NAQ", "Nouvelle-Aquitaine"],
-  ["FR-OCC", "Occitanie"],
-  ["FR-PDL", "Pays de la Loire"],
-  ["FR-PAC", "Provence-Alpes-Côte d’Azur"],
-] as const;
-const countryLabels: Record<string, string> = {
-  BE: "Belgique",
-  CH: "Suisse",
-  FR: "France",
-  LU: "Luxembourg",
-};
 const euro = new Intl.NumberFormat("fr-FR", {
   style: "currency",
   currency: "EUR",
@@ -384,10 +364,11 @@ function FilterFields({
           onChange={(event) => updateFilter("employmentCountryCode", event.target.value)}
         >
           <option value="">Tous les pays</option>
-          <option value="FR">France</option>
-          <option value="BE">Belgique</option>
-          <option value="CH">Suisse</option>
-          <option value="LU">Luxembourg</option>
+          {countries.map(({ code, label }) => (
+            <option key={code} value={code}>
+              {label}
+            </option>
+          ))}
         </select>
       </label>
       {(filters.employmentCountryCode === "" || filters.employmentCountryCode === "FR") && (
@@ -417,6 +398,16 @@ function FilterFields({
           <option value="2000_2009">2000–2009</option>
           <option value="2010_2019">2010–2019</option>
           <option value="2020_plus">Depuis 2020</option>
+          <optgroup label="Promotion exacte">
+            {Array.from(
+              { length: new Date().getFullYear() - 1949 },
+              (_, i) => new Date().getFullYear() - i,
+            ).map((year) => (
+              <option key={year} value={year}>
+                {year}
+              </option>
+            ))}
+          </optgroup>
         </select>
       </label>
       <label>
@@ -448,7 +439,13 @@ function Results({
   categoryLabels: Record<string, string>;
 }) {
   const currentSuppressed = period !== "historical" && result.current?.suppressed !== false;
-  if (currentSuppressed) return <PrivacyState threshold={result.current?.threshold ?? 3} />;
+  if (currentSuppressed)
+    return (
+      <PrivacyState
+        threshold={result.current?.threshold ?? 3}
+        hasHistory={Boolean(result.historical && result.historical.sampleSize >= 3)}
+      />
+    );
   const source = period === "historical" ? result.historical : result.current;
   const fixed = source?.fixedCompensation;
   const total = source?.totalCompensation;
@@ -456,7 +453,7 @@ function Results({
     return <ErrorState message="Aucun agrégat n’est disponible pour ce segment." />;
   const sampleSize = source.sampleSize ?? 0;
   if (period === "historical" && sampleSize === 0) {
-    return <p className={styles.privacy}>Aucune réponse historique pour ces critères.</p>;
+    return <p className={styles.privacy}>Pas assez de réponses historiques pour ces critères.</p>;
   }
   const historical = period === "current_and_historical" ? result.historical : undefined;
   const facets = tab.dimension ? (result.facets[tab.dimension] ?? []) : [];
@@ -479,6 +476,15 @@ function Results({
   }
   return (
     <>
+      {process.env.NEXT_PUBLIC_ISOLATED_BETA === "true" && (
+        <div className={styles.warning}>
+          <strong>Bêta du bureau</strong>
+          <span>
+            Les données actuelles sont fictives. L’historique reprend les réponses anonymisées du
+            sondage 2025–2026. Les écarts entre ces périodes ne mesurent pas une évolution réelle.
+          </span>
+        </div>
+      )}
       {(result.warning || period === "historical") && (
         <div className={styles.warning}>
           <strong>
@@ -756,7 +762,7 @@ function GeographyChart({ facets }: { facets: NonNullable<StatisticsResult["face
             const code = country.value.slice("country:".length);
             return (
               <article key={country.value}>
-                <span>{countryLabels[code] ?? code}</span>
+                <span>{countryLabel(code)}</span>
                 <strong>{country.sampleSize} alumni</strong>
               </article>
             );
@@ -776,11 +782,15 @@ function regionLabel(code: string): string {
 function relativeSalaryWidth(value: number | null, maximum: number): number {
   return value === null ? 0 : Math.min(100, (value / maximum) * 100);
 }
-function PrivacyState({ threshold }: { threshold: number }) {
+function PrivacyState({ threshold, hasHistory }: { threshold: number; hasHistory: boolean }) {
   return (
     <section className={styles.privacy}>
       <h2>Moins de {threshold} alumni correspondent à ces critères.</h2>
-      <p>Retirez un filtre pour élargir le groupe.</p>
+      <p>
+        {hasHistory
+          ? "Choisissez « Historique » dans la période observée pour voir les réponses des anciens sondages."
+          : "Retirez un filtre pour élargir le groupe."}
+      </p>
     </section>
   );
 }
@@ -808,7 +818,9 @@ function toApiFilters(filters: ExplorerFilters): Record<string, string[]> {
   if (filters.employmentCountryCode)
     result.employmentCountryCodes = [filters.employmentCountryCode];
   if (filters.workRegionCode) result.workRegionCodes = [filters.workRegionCode];
-  if (filters.graduationYearBand) result.graduationYearBands = [filters.graduationYearBand];
+  if (/^\d{4}$/.test(filters.graduationYearBand))
+    result.graduationYears = [filters.graduationYearBand];
+  else if (filters.graduationYearBand) result.graduationYearBands = [filters.graduationYearBand];
   if (filters.workRatioBand) result.workRatioBands = [filters.workRatioBand];
   return result;
 }
