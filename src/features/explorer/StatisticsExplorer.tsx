@@ -104,7 +104,9 @@ export default function StatisticsExplorer({
     ...emptyFilters,
     ...initialFilters,
   });
-  const [period, setPeriod] = useState<Period>("current_and_historical");
+  const [period, setPeriod] = useState<Period>(
+    process.env.NEXT_PUBLIC_ISOLATED_BETA === "true" ? "historical" : "current_and_historical",
+  );
   const [activeTab, setActiveTab] = useState<TabKey>("compensation");
   const [result, setResult] = useState<StatisticsResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -457,6 +459,13 @@ function Results({
   }
   const historical = period === "current_and_historical" ? result.historical : undefined;
   const facets = tab.dimension ? (result.facets[tab.dimension] ?? []) : [];
+  if (period === "historical" && tab.key === "geography" && !facets.length) {
+    return (
+      <p className={styles.privacy}>
+        La répartition géographique n’est pas disponible dans les réponses historiques.
+      </p>
+    );
+  }
   if (tab.key === "benefits") {
     return (
       <section className={styles.benefitSection}>
@@ -476,15 +485,6 @@ function Results({
   }
   return (
     <>
-      {process.env.NEXT_PUBLIC_ISOLATED_BETA === "true" && (
-        <div className={styles.warning}>
-          <strong>Bêta du bureau</strong>
-          <span>
-            Les données actuelles sont fictives. L’historique reprend les réponses anonymisées du
-            sondage 2025–2026. Les écarts entre ces périodes ne mesurent pas une évolution réelle.
-          </span>
-        </div>
-      )}
       {(result.warning || period === "historical") && (
         <div className={styles.warning}>
           <strong>

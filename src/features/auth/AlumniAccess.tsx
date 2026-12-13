@@ -207,9 +207,7 @@ export default function AlumniAccess() {
         </h2>
         <p className={styles.hint}>
           {mode === "login"
-            ? beta
-              ? "Bêta du bureau · Utilisez les identifiants de test fournis. Saisissez uniquement des données fictives. Les e-mails sont désactivés."
-              : "Utilisez l’adresse et le mot de passe associés à votre compte alumni."
+            ? "Utilisez l’adresse et le mot de passe associés à votre compte alumni."
             : mode === "recovery"
               ? activationStep === "email"
                 ? "Indiquez l’adresse e-mail de votre compte alumni."

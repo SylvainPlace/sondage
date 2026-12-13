@@ -6,7 +6,23 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import StatisticsExplorer from "./StatisticsExplorer";
 
 describe("StatisticsExplorer", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("opens the isolated explorer on the historical survey", async () => {
+    vi.stubEnv("NEXT_PUBLIC_ISOLATED_BETA", "true");
+    const api = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json(String(input) === "/api/taxonomies" ? taxonomies() : statistics()),
+    );
+    vi.stubGlobal("fetch", api);
+    render(<StatisticsExplorer />);
+    await screen.findByText("Estimation historique");
+    expect(screen.getByLabelText("Période observée")).toHaveValue("historical");
+    expect(JSON.parse(String(api.mock.calls.at(-1)?.[1]?.body)).period).toBe("historical");
+    expect(screen.queryByText("Bêta du bureau")).not.toBeInTheDocument();
+  });
 
   it("applies the comparison filters received from the cockpit on first load", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
