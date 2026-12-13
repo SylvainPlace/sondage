@@ -125,10 +125,8 @@ export default function ProfileEditor() {
     <form className={styles.form} onSubmit={saveProfile} noValidate>
       <section className={styles.section} aria-labelledby="parcours-title">
         <div className={styles.sectionHeading}>
-          <span>01</span>
           <div>
-            <h2 id="parcours-title">Votre passage par NIL</h2>
-            <p>Quelques repères stables pour mieux comprendre les parcours de la communauté.</p>
+            <h2 id="parcours-title">Ma formation</h2>
           </div>
         </div>
 
@@ -160,7 +158,7 @@ export default function ProfileEditor() {
             </span>
             <input
               value={profile.specialty ?? ""}
-              placeholder="Ex. Data, développement, produit…"
+              placeholder="Ex. IOT et Data"
               onChange={(event) => setProfile({ ...profile, specialty: event.target.value })}
             />
           </label>
@@ -172,7 +170,7 @@ export default function ProfileEditor() {
             <textarea
               rows={3}
               value={additionalDegrees}
-              placeholder={"Master économie numérique\nCertification accessibilité"}
+              placeholder={"Double diplôme…\nCertification complémentaire…"}
               onChange={(event) => setAdditionalDegrees(event.target.value)}
             />
           </label>
@@ -181,10 +179,9 @@ export default function ProfileEditor() {
 
       <section className={styles.section} aria-labelledby="ouverture-title">
         <div className={styles.sectionHeading}>
-          <span>02</span>
           <div>
             <h2 id="ouverture-title">Vos préférences</h2>
-            <p>Ces choix restent privés et peuvent être modifiés à tout moment.</p>
+            <p>Vous pouvez modifier ces préférences à tout moment.</p>
           </div>
         </div>
 
@@ -208,13 +205,8 @@ export default function ProfileEditor() {
       </section>
 
       <aside className={styles.privacy}>
-        <span aria-hidden="true">◇</span>
         <div>
-          <strong>Votre profil n’est pas un annuaire.</strong>
-          <p>
-            Les consentements de publication sont désactivés. Aucune information nominative n’est
-            consultable par les autres alumni dans cette version.
-          </p>
+          <p>Seul votre compte donne accès à vos coordonnées et à vos préférences de contact.</p>
         </div>
       </aside>
 
@@ -222,11 +214,7 @@ export default function ProfileEditor() {
       {error && <p className={styles.error}>{error}</p>}
 
       <div className={styles.actions}>
-        {message ? (
-          <a href="/contribution">Continuer vers mon activité →</a>
-        ) : (
-          <span>Les champs facultatifs peuvent rester vides.</span>
-        )}
+        {message && <a href="/contribution">Continuer vers mon activité →</a>}
         <button type="submit" disabled={saving}>
           {saving ? "Enregistrement…" : "Enregistrer mon profil"}
           <span aria-hidden="true">→</span>

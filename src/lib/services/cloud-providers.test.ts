@@ -130,4 +130,29 @@ describe("FirebaseIdentityProvider", () => {
       }),
     );
   });
+
+  it("deletes an identity through the authenticated Firebase admin endpoint", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({}));
+    const provider = new FirebaseIdentityProvider(
+      "firebase-web-api-key",
+      fetcher,
+      {
+        projectId: "nil-project",
+        clientEmail: "firebase-admin@example.org",
+        privateKey: "unused by injected token factory",
+      },
+      async () => "google-access-token",
+    );
+
+    await provider.deleteAccount("firebase_uid");
+
+    expect(fetcher).toHaveBeenCalledWith(
+      "https://identitytoolkit.googleapis.com/v1/projects/nil-project/accounts:delete",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ Authorization: "Bearer google-access-token" }),
+        body: JSON.stringify({ localId: "firebase_uid" }),
+      }),
+    );
+  });
 });

@@ -1,0 +1,334 @@
+.board {
+  display: grid;
+  grid-template-columns: minmax(20rem, 0.42fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.composer,
+.feed {
+  border: 1px solid var(--nil-border);
+  border-radius: var(--nil-radius-md);
+  box-shadow: var(--nil-shadow-sm);
+}
+
+.composer {
+  position: sticky;
+  top: 1rem;
+  overflow: hidden;
+  color: var(--nil-surface-raised);
+  background: var(--nil-navy-950);
+}
+
+.composerHeading,
+.composer form {
+  position: relative;
+  padding: 1.35rem;
+}
+
+.composerHeading {
+  padding-bottom: 1rem;
+  background: linear-gradient(
+    145deg,
+    transparent,
+    color-mix(in srgb, var(--nil-royal-600) 24%, transparent)
+  );
+  border-bottom: 1px solid color-mix(in srgb, var(--nil-surface-raised) 12%, transparent);
+}
+
+.composerHeading > span,
+.feedHeader span {
+  color: var(--nil-cyan-400);
+  font-size: 0.62rem;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+}
+
+.composerHeading h2,
+.feedHeader h2 {
+  margin-top: 0.3rem;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.55rem, 3vw, 2.2rem);
+  font-weight: 400;
+  letter-spacing: -0.03em;
+}
+
+.composerHeading p {
+  margin-top: 0.65rem;
+  color: color-mix(in srgb, var(--nil-surface-raised) 72%, transparent);
+  font-size: 0.72rem;
+  line-height: 1.55;
+}
+
+.composer form,
+.composer label {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.composer form {
+  gap: 1rem;
+}
+
+.composer label {
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
+.composer input,
+.composer textarea {
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  color: var(--nil-text);
+  font: inherit;
+  background: var(--nil-surface-raised);
+  border: 1px solid transparent;
+  border-radius: var(--nil-radius-sm);
+  resize: vertical;
+}
+
+.composer .visibility {
+  display: flex;
+  align-items: start;
+  gap: 0.65rem;
+}
+
+.visibility input {
+  width: 1rem;
+  margin-top: 0.15rem;
+}
+
+.visibility span {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.visibility small {
+  color: color-mix(in srgb, var(--nil-surface-raised) 64%, transparent);
+  font-weight: 400;
+}
+
+.formActions,
+.ownerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.formActions button,
+.ownerActions button {
+  min-height: 2.6rem;
+  padding: 0.6rem 0.9rem;
+  color: var(--nil-navy-950);
+  font-size: 0.7rem;
+  font-weight: 850;
+  background: var(--nil-cyan-400);
+  border: 1px solid transparent;
+  border-radius: var(--nil-radius-sm);
+  cursor: pointer;
+}
+
+.formActions .secondary {
+  color: var(--nil-surface-raised);
+  background: transparent;
+  border-color: color-mix(in srgb, var(--nil-surface-raised) 24%, transparent);
+}
+
+.error {
+  color: var(--nil-surface-raised);
+  font-size: 0.68rem;
+  border-left: 2px solid var(--nil-danger);
+  padding-left: 0.7rem;
+}
+
+.feed {
+  min-width: 0;
+  padding: clamp(1rem, 2.5vw, 1.6rem);
+  background: var(--nil-surface-raised);
+}
+
+.feedHeader {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.feedHeader span {
+  color: var(--nil-blue-700);
+}
+
+.feedHeader h2 {
+  color: var(--nil-navy-950);
+}
+
+.feedHeader > strong {
+  color: var(--nil-royal-600);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 2.6rem;
+  font-weight: 400;
+  line-height: 0.85;
+}
+
+.ideas {
+  display: grid;
+}
+
+.idea {
+  display: grid;
+  grid-template-columns: 4.2rem 1fr;
+  gap: 1rem;
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--nil-border);
+  animation: rise 320ms ease-out both;
+  animation-delay: calc(var(--order) * 45ms);
+}
+
+.idea.private {
+  margin-inline: -0.55rem;
+  padding-inline: 0.55rem;
+  background: var(--nil-surface-soft);
+  border-radius: var(--nil-radius-sm);
+}
+
+.vote {
+  display: grid;
+  width: 3.65rem;
+  height: 4.3rem;
+  place-items: center;
+  align-content: center;
+  gap: 0.05rem;
+  color: var(--nil-blue-700);
+  background: var(--nil-surface-soft);
+  border: 1px solid var(--nil-border);
+  border-radius: 999px 999px 12px 12px;
+  cursor: pointer;
+}
+
+.vote span {
+  font-size: 1rem;
+}
+
+.vote strong {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.3rem;
+}
+
+.vote.voted {
+  color: var(--nil-surface-raised);
+  background: var(--nil-gradient-action);
+  border-color: transparent;
+}
+
+.ideaBody {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.ideaMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  color: var(--nil-text-secondary);
+  font-size: 0.63rem;
+}
+
+.ideaMeta > span {
+  color: var(--nil-blue-700);
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.ideaMeta em {
+  padding: 0.2rem 0.4rem;
+  color: var(--nil-royal-600);
+  font-style: normal;
+  background: var(--nil-surface-soft);
+  border-radius: 999px;
+}
+
+.idea h3 {
+  margin-top: 0.45rem;
+  color: var(--nil-navy-950);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.3rem, 2.5vw, 1.85rem);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+
+.ideaBody > p {
+  max-width: 52rem;
+  margin-top: 0.55rem;
+  color: var(--nil-text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.65;
+}
+
+.ownerActions {
+  margin-top: 0.85rem;
+}
+
+.ownerActions button {
+  min-height: auto;
+  padding: 0.35rem 0.55rem;
+  color: var(--nil-blue-700);
+  background: transparent;
+  border-color: var(--nil-border);
+}
+
+.empty {
+  display: flex;
+  min-height: 12rem;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  color: var(--nil-text-secondary);
+  border: 1px dashed var(--nil-border-strong);
+  border-radius: var(--nil-radius-md);
+}
+
+.empty span {
+  color: var(--nil-royal-600);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 2rem;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (max-width: 820px) {
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .composer {
+    position: relative;
+    top: auto;
+  }
+}
+
+@media (max-width: 520px) {
+  .idea {
+    grid-template-columns: 3.2rem 1fr;
+    gap: 0.65rem;
+  }
+
+  .vote {
+    width: 3rem;
+    height: 3.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .idea {
+    animation: none;
+  }
+}

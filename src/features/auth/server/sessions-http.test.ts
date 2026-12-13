@@ -32,6 +32,20 @@ describe("/api/auth/sessions", () => {
 
   afterEach(async () => database.dispose());
 
+  it("refreshes both browser cookies even after another request renewed the session", async () => {
+    const current = await createSession("Firefox", "2026-09-19T09:00:00.000Z");
+    const handler = createSessionsHandler(dependencies("2026-10-19T10:00:00.000Z"));
+    await handler(authenticatedRequest("GET", current));
+    const response = await handler(authenticatedRequest("HEAD", current));
+    expect(response.status).toBe(204);
+    const cookies = response.headers.getSetCookie();
+    expect(cookies).toHaveLength(2);
+    expect(cookies[0]).toContain("__Host-alumni_session=" + current.token + "; HttpOnly");
+    expect(cookies[1]).toContain("__Host-alumni_csrf=" + current.csrfToken);
+    for (const cookie of cookies)
+      expect(cookie).toContain(new Date("2028-01-19T10:00:00Z").toUTCString());
+  });
+
   it("lists active devices without exposing token material", async () => {
     const current = await createSession("Firefox sur Windows", "2026-09-19T09:00:00.000Z");
     await createSession("Safari sur iPhone", "2026-09-18T09:00:00.000Z");
@@ -52,6 +66,20 @@ describe("/api/auth/sessions", () => {
     expect(JSON.stringify(body)).not.toContain(current.token);
     expect(JSON.stringify(body)).not.toContain(current.csrfToken);
     expect(JSON.stringify(body)).not.toContain("tokenHash");
+  });
+
+  it("revokes the current session and clears both cookies", async () => {
+    const current = await createSession("Firefox", "2026-09-19T09:00:00Z");
+    const handler = createSessionsHandler(dependencies("2026-09-19T10:00:00Z"));
+    const response = await handler(
+      authenticatedRequest("DELETE", current, { sessionId: "current" }),
+    );
+    expect(response.status).toBe(204);
+    expect(response.headers.getSetCookie()).toEqual([
+      expect.stringMatching(/alumni_session=.*Max-Age=0/),
+      expect.stringMatching(/alumni_csrf=.*Max-Age=0/),
+    ]);
+    expect((await handler(authenticatedRequest("HEAD", current))).status).toBe(401);
   });
 
   it("revokes another session when origin and CSRF token are valid", async () => {
@@ -88,6 +116,7 @@ describe("/api/auth/sessions", () => {
     const handler = createSessionsHandler(dependencies("2026-09-19T10:00:00.000Z"));
     expect((await handler(authenticatedRequest("GET", expired))).status).toBe(401);
 
+    expect((await handler(authenticatedRequest("HEAD", expired))).status).toBe(401);
     const active = await createSession("Appareil actif", "2026-09-19T09:00:00.000Z");
     await database.db
       .prepare("UPDATE account SET status = 'suspended' WHERE id = 'account_alice'")
@@ -143,7 +172,7 @@ describe("/api/auth/sessions", () => {
 });
 
 function authenticatedRequest(
-  method: "GET" | "POST" | "DELETE",
+  method: "HEAD" | "GET" | "POST" | "DELETE",
   session: { token: string; csrfToken: string },
   body?: object,
 ): Request {

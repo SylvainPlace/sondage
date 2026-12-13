@@ -1,0 +1,85 @@
+# Bascule V1
+
+Ce document est la procédure opératoire du ticket 19. La production reste
+inchangée tant que toutes les cases de la recette ne sont pas approuvées.
+
+## Préconditions
+
+- un Worker de préproduction et une base D1 distincte sont configurés dans
+  Cloudflare ; leurs identifiants réels ne sont pas stockés dans ce dépôt ;
+- les secrets Firebase, Resend, Turnstile et les deux peppers sont ajoutés avec
+  `wrangler secret put --env staging` ;
+- Google Sheets et l'ancienne application sont placés en lecture seule pendant
+  la période de retour arrière convenue ;
+- le répertoire local `backups/` reste hors Git.
+
+## Validation de la candidate
+
+1. Exécuter `npm run check`, `npm run build:cloudflare` et
+   `npm run cf:types`.
+2. Appliquer les migrations en préproduction avec
+   `npx wrangler d1 migrations apply DB --remote --env staging`.
+3. Déployer la candidate avec `npm run deploy:cloudflare -- --env staging`.
+4. Vérifier dans les journaux Cloudflare une invocation HTTP et une invocation
+   planifiée. Les logs applicatifs restent structurés et ne contiennent ni
+   email, ni jeton, ni contenu de contribution.
+5. Exécuter la recette navigateur ci-dessous.
+
+## Recette navigateur
+
+- activation : demande neutre, Turnstile, code, choix du mot de passe ;
+- connexion : succès, erreur volontairement neutre, déconnexion et reconnexion ;
+- contribution : création d'une activité, d'un relevé, puis confirmation ;
+- cockpit : situation actuelle, fraîcheur et historique cohérents ;
+- explorateur : filtres, seuil de confidentialité et absence de données brutes ;
+- confidentialité : demande puis annulation d'une suppression ;
+- administration : comptes, import, emails, taxonomies, idées et suppressions ;
+- sécurité : une rafale sur une route d'authentification retourne `429` avec
+  `Retry-After`; une mutation sans origine/jeton CSRF retourne `403`.
+
+## Sauvegarde et restauration
+
+Juste avant la première migration de production :
+
+```powershell
+New-Item -ItemType Directory -Force backups | Out-Null
+npx wrangler d1 export alumni_db --remote --output backups/alumni_db-pre-v1.sql
+npx wrangler d1 time-travel info alumni_db
+```
+
+Vérifier que l'export n'est pas vide, puis tester sa restauration dans une base
+D1 temporaire dédiée — jamais dans la production :
+
+```powershell
+npx wrangler d1 execute <BASE_D1_DE_RESTAURATION> --remote --file backups/alumni_db-pre-v1.sql
+```
+
+Noter le nom de la base temporaire, la date, le nombre de lignes contrôlées et
+le bookmark Time Travel dans le rapport de reprise. Une restauration de
+production est destructive et exige une décision explicite :
+
+```powershell
+npx wrangler d1 time-travel restore alumni_db --bookmark <BOOKMARK_APPROUVE>
+```
+
+## Rapport de reprise et double lecture
+
+L'import historique accepte une référence (`rowCount`, distribution des
+tranches salariales et moyenne représentative) et refuse le lot si elle ne
+correspond pas. Conserver le rapport JSON retourné par l'administration, puis
+faire approuver : hash SHA-256 de la source, lignes importées/ignorées/invalides,
+distribution et moyenne.
+
+Pendant la recette de double lecture, comparer séparément cinq cohortes
+représentatives entre l'archive Google Sheets et D1. Ne jamais fusionner les
+résultats. Documenter chaque écart et son explication. Une fois approuvée, toute
+lecture applicative vient uniquement de D1 ; l'archive reste en lecture seule
+jusqu'à la fin de la fenêtre de retour arrière.
+
+## Décision de bascule
+
+Le responsable de recette renseigne la date, les validateurs, le rapport de
+reprise, l'export, le test de restauration et la durée de retour arrière. Sans
+ces éléments, la bascule reste bloquée. Après approbation, appliquer les
+migrations de production puis déployer. Conserver l'ancienne source en lecture
+seule et surveiller erreurs, latence, `429`, tâches planifiées et agrégats.

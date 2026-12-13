@@ -71,7 +71,10 @@ describe("/api/activities", () => {
         id: "activity_alice_1",
         isPrimary: true,
         startedOn: "2024-03-01",
+        endedOn: null,
+        employerName: null,
         employmentRelation: "permanent",
+        organizationNature: null,
         domain: { id: "domain_software", label: "Ingénierie logicielle" },
         occupation: { id: "occupation_backend", label: "Développeur backend" },
         jobTitle: "Développeuse backend",
@@ -171,6 +174,7 @@ describe("/api/activities", () => {
     const response = await activities(
       authenticatedRequest("POST", session, {
         employmentRelation: "mystery_contract",
+        organizationNature: "state_owned",
         domainCategoryId: "domain_software",
         occupationCategoryId: "occupation_backend",
         jobTitle: "Développeuse backend",
@@ -187,6 +191,7 @@ describe("/api/activities", () => {
         code: "invalid_activity",
         fields: {
           employmentRelation: expect.any(String),
+          organizationNature: expect.any(String),
           sectorCategoryId: expect.any(String),
           employmentCountryCode: expect.any(String),
           fixedCompensationEuros: expect.any(String),
@@ -315,6 +320,259 @@ describe("/api/activities", () => {
         },
       },
     });
+  });
+
+  it("keeps organization nature independent from its activity sector", async () => {
+    const activities = createActivitiesHandler({
+      db: database.db,
+      sessionPepper: "session-pepper",
+      createActivityId: () => "activity_alice_1",
+      createSnapshotId: () => "snapshot_alice_1",
+    });
+
+    const response = await activities(
+      authenticatedRequest("POST", session, {
+        employmentRelation: "public_contract",
+        organizationNature: "public",
+        domainCategoryId: "domain_software",
+        occupationCategoryId: "occupation_backend",
+        jobTitle: "Ingénieure SI hospitalier",
+        sectorCategoryId: "sector_health_hospital",
+        employmentCountryCode: "FR",
+        fixedCompensationEuros: 48_000,
+        variableCompensationKnown: false,
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toMatchObject({
+      activity: {
+        organizationNature: "public",
+        sector: { id: "sector_health_hospital", label: "Hôpital et soins" },
+      },
+    });
+  });
+
+  it("keeps simultaneous activities secondary and switches the primary atomically", async () => {
+    const activities = createActivitiesHandler({
+      db: database.db,
+      sessionPepper: "session-pepper",
+      now: () => new Date("2026-09-19T10:00:00.000Z"),
+      createActivityId: (() => {
+        const ids = ["activity_alice_1", "activity_alice_2"];
+        return () => ids.shift() ?? "activity_alice_fallback";
+      })(),
+      createSnapshotId: (() => {
+        const ids = ["snapshot_alice_1", "snapshot_alice_2"];
+        return () => ids.shift() ?? "snapshot_alice_fallback";
+      })(),
+    });
+    const input = {
+      employmentRelation: "permanent",
+      domainCategoryId: "domain_software",
+      occupationCategoryId: "occupation_backend",
+      jobTitle: "Développeuse backend",
+      sectorCategoryId: "sector_technology",
+      employmentCountryCode: "FR",
+      fixedCompensationEuros: 52_000,
+      variableCompensationKnown: false,
+    };
+
+    expect((await activities(authenticatedRequest("POST", session, input))).status).toBe(201);
+    const secondary = await activities(
+      authenticatedRequest("POST", session, {
+        ...input,
+        jobTitle: "Consultante indépendante",
+        employmentRelation: "independent",
+        isPrimary: false,
+      }),
+    );
+    expect(secondary.status).toBe(201);
+
+    const switches = await Promise.all([
+      activities(
+        authenticatedRequest(
+          "PUT",
+          session,
+          { isPrimary: true },
+          "/api/activities/activity_alice_1",
+        ),
+      ),
+      activities(
+        authenticatedRequest(
+          "PUT",
+          session,
+          { isPrimary: true },
+          "/api/activities/activity_alice_2",
+        ),
+      ),
+    ]);
+    expect(switches.every((response) => response.status === 200)).toBe(true);
+    const rows = await database.db
+      .prepare("SELECT id, is_primary FROM professional_activity WHERE account_id = ? ORDER BY id")
+      .bind("account_alice")
+      .all<{ id: string; is_primary: number }>();
+    expect(rows.results).toHaveLength(2);
+    expect(rows.results.reduce((count, row) => count + row.is_primary, 0)).toBe(1);
+  });
+
+  it("corrects the latest snapshot without inventing a historical evolution", async () => {
+    const activities = createActivitiesHandler({
+      db: database.db,
+      sessionPepper: "session-pepper",
+      now: () => new Date("2026-09-19T10:00:00.000Z"),
+      createActivityId: () => "activity_alice_1",
+      createSnapshotId: (() => {
+        const ids = ["snapshot_alice_1", "snapshot_alice_2"];
+        return () => ids.shift() ?? "snapshot_alice_fallback";
+      })(),
+    });
+    const input = {
+      employmentRelation: "permanent",
+      domainCategoryId: "domain_software",
+      occupationCategoryId: "occupation_backend",
+      jobTitle: "Développeuse backend",
+      sectorCategoryId: "sector_technology",
+      employmentCountryCode: "FR",
+      observedOn: "2026-09-15",
+      fixedCompensationEuros: 52_000,
+      variableCompensationKnown: false,
+    };
+    await activities(authenticatedRequest("POST", session, input));
+
+    const update = await activities(
+      authenticatedRequest(
+        "PUT",
+        session,
+        {
+          ...input,
+          observedOn: "2026-09-19",
+          fixedCompensationEuros: 58_000,
+        },
+        "/api/activities/activity_alice_1",
+      ),
+    );
+    expect(update.status).toBe(200);
+    await expect(update.json()).resolves.toMatchObject({
+      activity: { currentSnapshot: { fixedCompensationEuros: 58_000 } },
+    });
+    const snapshots = await database.db
+      .prepare(
+        "SELECT id, fixed_compensation_eur_minor FROM situation_snapshot WHERE activity_id = ? ORDER BY observed_on",
+      )
+      .bind("activity_alice_1")
+      .all<{ id: string; fixed_compensation_eur_minor: number }>();
+    expect(snapshots.results).toEqual([
+      { id: "snapshot_alice_1", fixed_compensation_eur_minor: 5_800_000 },
+    ]);
+  });
+
+  it("closes the previous activity when its occupation changes", async () => {
+    const activities = createActivitiesHandler({
+      db: database.db,
+      sessionPepper: "session-pepper",
+      now: () => new Date("2026-09-19T10:00:00.000Z"),
+      createActivityId: (() => {
+        const ids = ["activity_alice_1", "activity_alice_2"];
+        return () => ids.shift() ?? "activity_alice_fallback";
+      })(),
+      createSnapshotId: (() => {
+        const ids = ["snapshot_alice_1", "snapshot_alice_2"];
+        return () => ids.shift() ?? "snapshot_alice_fallback";
+      })(),
+    });
+    const input = {
+      employmentRelation: "permanent",
+      domainCategoryId: "domain_software",
+      occupationCategoryId: "occupation_backend",
+      jobTitle: "Développeuse backend",
+      sectorCategoryId: "sector_technology",
+      employmentCountryCode: "FR",
+      startedOn: "2024-03-01",
+      fixedCompensationEuros: 52_000,
+      variableCompensationKnown: false,
+    };
+    await activities(authenticatedRequest("POST", session, input));
+
+    const transition = await activities(
+      authenticatedRequest(
+        "PUT",
+        session,
+        {
+          ...input,
+          occupationCategoryId: "occupation_product_manager",
+          domainCategoryId: "domain_product",
+          jobTitle: "Product Manager",
+          startedOn: "2026-09-19",
+        },
+        "/api/activities/activity_alice_1",
+      ),
+    );
+    expect(transition.status).toBe(201);
+    await expect(transition.json()).resolves.toMatchObject({
+      activity: { id: "activity_alice_2", occupation: { id: "occupation_product_manager" } },
+    });
+    const old = await database.db
+      .prepare("SELECT ended_on, is_primary FROM professional_activity WHERE id = ?")
+      .bind("activity_alice_1")
+      .first<{ ended_on: string; is_primary: number }>();
+    expect(old).toEqual({ ended_on: "2026-09-19", is_primary: 0 });
+  });
+
+  it("closes the previous activity when its employer changes", async () => {
+    const activities = createActivitiesHandler({
+      db: database.db,
+      sessionPepper: "session-pepper",
+      now: () => new Date("2026-09-19T10:00:00.000Z"),
+      createActivityId: (() => {
+        const ids = ["activity_alice_1", "activity_alice_2"];
+        return () => ids.shift() ?? "activity_alice_fallback";
+      })(),
+      createSnapshotId: (() => {
+        const ids = ["snapshot_alice_1", "snapshot_alice_2"];
+        return () => ids.shift() ?? "snapshot_alice_fallback";
+      })(),
+    });
+    const input = {
+      employmentRelation: "permanent",
+      employerName: "Atelier Nord",
+      domainCategoryId: "domain_software",
+      occupationCategoryId: "occupation_backend",
+      jobTitle: "Développeuse backend",
+      sectorCategoryId: "sector_technology",
+      employmentCountryCode: "FR",
+      startedOn: "2024-03-01",
+      fixedCompensationEuros: 52_000,
+      variableCompensationKnown: false,
+    };
+    await activities(authenticatedRequest("POST", session, input));
+
+    const transition = await activities(
+      authenticatedRequest(
+        "PUT",
+        session,
+        { ...input, employerName: "Maison Sud", startedOn: "2026-09-19" },
+        "/api/activities/activity_alice_1",
+      ),
+    );
+
+    expect(transition.status).toBe(201);
+    await expect(transition.json()).resolves.toMatchObject({
+      closedActivityId: "activity_alice_1",
+      closedOn: "2026-09-19",
+      activity: { id: "activity_alice_2", employerName: "Maison Sud" },
+    });
+    const rows = await database.db
+      .prepare(
+        `SELECT id, employer_name, ended_on FROM professional_activity
+         WHERE account_id = ? ORDER BY created_at, id`,
+      )
+      .bind("account_alice")
+      .all<{ id: string; employer_name: string; ended_on: string | null }>();
+    expect(rows.results).toEqual([
+      { id: "activity_alice_1", employer_name: "Atelier Nord", ended_on: "2026-09-19" },
+      { id: "activity_alice_2", employer_name: "Maison Sud", ended_on: null },
+    ]);
   });
 });
 

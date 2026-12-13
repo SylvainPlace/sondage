@@ -2,7 +2,18 @@ import type { D1Database } from "@cloudflare/workers-types";
 
 import { SessionRepository } from "@/features/accounts/server/session-repository";
 import { authenticateSession } from "@/features/accounts/server/session-service";
+import {
+  amountToMinor,
+  deriveWorkSchedule,
+  remoteDaysToScaled,
+} from "@/features/activities/compensation";
 import { hashOpaqueToken } from "@/lib/security/opaque-token";
+
+import { normalizeSnapshotInput, type ActivitySnapshotInput } from "./activity-history-http";
+import {
+  frankfurterEcbExchangeRateProvider,
+  type ExchangeRateProvider,
+} from "./exchange-rate-provider";
 
 interface ActivitiesDependencies {
   db: D1Database;
@@ -10,27 +21,28 @@ interface ActivitiesDependencies {
   now?: () => Date;
   createActivityId?: () => string;
   createSnapshotId?: () => string;
+  createBenefitId?: () => string;
+  exchangeRateProvider?: ExchangeRateProvider;
 }
 
-interface CreateActivityInput {
-  employmentRelation: string;
+interface CreateActivityInput extends ActivitySnapshotInput {
+  employerName?: string | null;
   domainCategoryId: string;
   occupationCategoryId: string;
-  jobTitle: string;
-  sectorCategoryId: string;
-  employmentCountryCode: string;
   startedOn?: string | null;
-  observedOn?: string;
-  fixedCompensationEuros: number;
-  variableCompensationKnown: boolean;
-  variableCompensationEuros?: number | null;
+  isPrimary?: boolean;
 }
+
+type NormalizedSnapshot = Awaited<ReturnType<typeof normalizeSnapshotInput>>;
 
 interface ActivityRow {
   activity_id: string;
   is_primary: number;
   started_on: string | null;
+  ended_on: string | null;
+  employer_name: string | null;
   employment_relation: string;
+  organization_nature: string | null;
   domain_id: string;
   domain_label: string;
   occupation_id: string;
@@ -52,6 +64,8 @@ interface TaxonomyOptionRow {
   id: string;
   parent_id: string | null;
   label: string;
+  value_type?: string;
+  default_unit?: string | null;
 }
 
 const EMPLOYMENT_RELATIONS = new Set([
@@ -66,12 +80,23 @@ const EMPLOYMENT_RELATIONS = new Set([
   "other",
 ]);
 
+const ORGANIZATION_NATURES = new Set([
+  "private",
+  "public",
+  "association",
+  "cooperative",
+  "independent",
+]);
+
 export function createActivitiesHandler(dependencies: ActivitiesDependencies) {
   const now = dependencies.now ?? (() => new Date());
   const createActivityId =
     dependencies.createActivityId ?? (() => `activity_${crypto.randomUUID()}`);
   const createSnapshotId =
     dependencies.createSnapshotId ?? (() => `snapshot_${crypto.randomUUID()}`);
+  const createBenefitId = dependencies.createBenefitId ?? (() => `benefit_${crypto.randomUUID()}`);
+  const exchangeRateProvider =
+    dependencies.exchangeRateProvider ?? frankfurterEcbExchangeRateProvider;
 
   return async function handleActivities(request: Request): Promise<Response> {
     const cookies = parseCookies(request.headers.get("cookie"));
@@ -119,34 +144,119 @@ export function createActivitiesHandler(dependencies: ActivitiesDependencies) {
     if (Object.hasOwn(body, "accountId")) {
       return Response.json({ error: { code: "account_scope_forbidden" } }, { status: 400 });
     }
+    if (request.method === "PUT" && isPrimaryOnlyInput(body)) {
+      return setPrimaryActivity(
+        dependencies.db,
+        session.accountId,
+        activityId,
+        body.isPrimary,
+        now(),
+      );
+    }
     const fields = await validateActivityInput(dependencies.db, body);
     if (Object.keys(fields).length > 0) return invalidActivity(fields);
     const input = body as unknown as CreateActivityInput;
     const recordedAt = now();
+    const observedOn = input.observedOn ?? isoDate(recordedAt);
+    const normalized = await normalizeSnapshotInput(
+      dependencies.db,
+      input,
+      observedOn,
+      exchangeRateProvider,
+      createBenefitId,
+    ).catch(() => null);
+    if (!normalized) {
+      return invalidActivity({ compensation: "La conversion ou les conditions sont invalides." });
+    }
     if (request.method === "PUT") {
       if (!activityId) return new Response(null, { status: 405 });
-      const ownedActivity = await dependencies.db
-        .prepare("SELECT id FROM professional_activity WHERE id = ? AND account_id = ?")
+      const existing = await dependencies.db
+        .prepare(
+          `SELECT id, occupation_category_id, employer_name, is_primary, ended_on
+           FROM professional_activity WHERE id = ? AND account_id = ?`,
+        )
         .bind(activityId, session.accountId)
-        .first<{ id: string }>();
-      if (!ownedActivity) {
-        return Response.json({ error: { code: "not_found" } }, { status: 404 });
+        .first<{
+          id: string;
+          occupation_category_id: string;
+          employer_name: string | null;
+          is_primary: number;
+          ended_on: string | null;
+        }>();
+      if (!existing) return Response.json({ error: { code: "not_found" } }, { status: 404 });
+      if (existing.ended_on !== null) {
+        return Response.json({ error: { code: "activity_closed" } }, { status: 409 });
       }
-      const fixedMinor = input.fixedCompensationEuros * 100;
-      const variableMinor = input.variableCompensationKnown
-        ? (input.variableCompensationEuros ?? 0) * 100
-        : null;
-      const totalMinor = variableMinor === null ? null : fixedMinor + variableMinor;
-      await dependencies.db.batch([
+
+      const employerChanged =
+        input.employerName !== undefined && input.employerName !== existing.employer_name;
+      if (input.occupationCategoryId !== existing.occupation_category_id || employerChanged) {
+        const transitioned = await transitionActivity(
+          dependencies.db,
+          session.accountId,
+          existing,
+          input,
+          recordedAt,
+          createActivityId,
+          createSnapshotId,
+          normalized,
+        );
+        const activity = (await loadActivities(dependencies.db, session.accountId)).find(
+          (candidate) => candidate.id === transitioned.activityId,
+        );
+        return Response.json(
+          {
+            activity,
+            closedActivityId: activityId,
+            closedOn: transitioned.closedOn,
+          },
+          { status: 201 },
+        );
+      }
+
+      const latestSnapshot = await dependencies.db
+        .prepare(
+          `SELECT id FROM situation_snapshot WHERE activity_id = ?
+           ORDER BY observed_on DESC, recorded_at DESC, rowid DESC LIMIT 1`,
+        )
+        .bind(activityId)
+        .first<{ id: string }>();
+      if (!latestSnapshot) {
+        return Response.json({ error: { code: "snapshot_not_found" } }, { status: 409 });
+      }
+      const updates = [
+        ...(input.isPrimary === true
+          ? [
+              dependencies.db
+                .prepare(
+                  "UPDATE professional_activity SET is_primary = 0, updated_at = ? WHERE account_id = ? AND ended_on IS NULL",
+                )
+                .bind(recordedAt.toISOString(), session.accountId),
+              dependencies.db
+                .prepare(
+                  "UPDATE professional_activity SET is_primary = 1, updated_at = ? WHERE id = ? AND account_id = ? AND ended_on IS NULL",
+                )
+                .bind(recordedAt.toISOString(), activityId, session.accountId),
+            ]
+          : input.isPrimary === false
+            ? [
+                dependencies.db
+                  .prepare(
+                    "UPDATE professional_activity SET is_primary = 0, updated_at = ? WHERE id = ? AND account_id = ?",
+                  )
+                  .bind(recordedAt.toISOString(), activityId, session.accountId),
+              ]
+            : []),
         dependencies.db
           .prepare(
             `UPDATE professional_activity
-             SET occupation_category_id = ?, started_on = ?, updated_at = ?
+             SET started_on = COALESCE(?, started_on), employer_name = COALESCE(?, employer_name),
+                 updated_at = ?
              WHERE id = ? AND account_id = ?`,
           )
           .bind(
-            input.occupationCategoryId,
             input.startedOn ?? null,
+            input.employerName === undefined ? null : input.employerName,
             recordedAt.toISOString(),
             activityId,
             session.accountId,
@@ -155,31 +265,50 @@ export function createActivitiesHandler(dependencies: ActivitiesDependencies) {
           .prepare(
             `UPDATE situation_snapshot
              SET observed_on = COALESCE(?, observed_on), job_title = ?, employment_relation = ?,
-                 sector_category_id = ?, employment_country_code = ?,
+                 organization_nature = ?, sector_category_id = ?, employment_country_code = ?,
                  fixed_compensation_minor = ?, variable_compensation_minor = ?,
+                 compensation_currency = ?,
                  fixed_compensation_eur_minor = ?, variable_compensation_eur_minor = ?,
-                 total_compensation_fte_eur_minor = ?, updated_at = ?
-             WHERE id = (
-               SELECT snapshot.id FROM situation_snapshot AS snapshot
-               WHERE snapshot.activity_id = ?
-               ORDER BY snapshot.observed_on DESC, snapshot.recorded_at DESC LIMIT 1
-             )`,
+                 total_compensation_fte_eur_minor = ?, exchange_rate_millionths = ?,
+                 exchange_rate_date = ?, exchange_rate_source = ?,
+                 work_ratio_basis_points = ?, weekly_minutes = ?, work_mode = ?,
+                 remote_days_per_week_scaled = ?, updated_at = ?
+             WHERE id = ?`,
           )
           .bind(
             input.observedOn ?? null,
             input.jobTitle,
             input.employmentRelation,
+            input.organizationNature ?? null,
             input.sectorCategoryId,
             input.employmentCountryCode,
-            fixedMinor,
-            variableMinor,
-            fixedMinor,
-            variableMinor,
-            totalMinor,
+            normalized.fixedMinor,
+            normalized.variableMinor,
+            normalized.currency,
+            normalized.fixedEurMinor,
+            normalized.variableEurMinor,
+            normalized.fullTimeEquivalentEurMinor,
+            normalized.quote.rateMillionths,
+            normalized.quote.rateDate,
+            normalized.quote.source,
+            normalized.schedule.workRatioBasisPoints,
+            normalized.schedule.weeklyMinutes,
+            input.workMode ?? null,
+            normalized.remoteDaysScaled,
             recordedAt.toISOString(),
-            activityId,
+            latestSnapshot.id,
           ),
-      ]);
+        dependencies.db
+          .prepare("DELETE FROM snapshot_benefit WHERE snapshot_id = ?")
+          .bind(latestSnapshot.id),
+        ...benefitInsertStatements(
+          dependencies.db,
+          latestSnapshot.id,
+          normalized,
+          recordedAt.toISOString(),
+        ),
+      ];
+      await dependencies.db.batch(updates);
       const updated = (await loadActivities(dependencies.db, session.accountId)).find(
         (activity) => activity.id === activityId,
       );
@@ -188,24 +317,38 @@ export function createActivitiesHandler(dependencies: ActivitiesDependencies) {
 
     const newActivityId = createActivityId();
     const snapshotId = createSnapshotId();
-    const fixedMinor = input.fixedCompensationEuros * 100;
-    const variableMinor = input.variableCompensationKnown
-      ? (input.variableCompensationEuros ?? 0) * 100
-      : null;
-    const totalMinor = variableMinor === null ? null : fixedMinor + variableMinor;
 
-    await dependencies.db.batch([
+    const isPrimary =
+      input.isPrimary ??
+      !(await dependencies.db
+        .prepare(
+          "SELECT 1 AS present FROM professional_activity WHERE account_id = ? AND ended_on IS NULL LIMIT 1",
+        )
+        .bind(session.accountId)
+        .first());
+    const statements = [
+      ...(isPrimary
+        ? [
+            dependencies.db
+              .prepare(
+                "UPDATE professional_activity SET is_primary = 0, updated_at = ? WHERE account_id = ? AND ended_on IS NULL",
+              )
+              .bind(recordedAt.toISOString(), session.accountId),
+          ]
+        : []),
       dependencies.db
         .prepare(
           `INSERT INTO professional_activity (
-             id, account_id, occupation_category_id, started_on, is_primary, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, 1, ?, ?)`,
+             id, account_id, occupation_category_id, employer_name, started_on, is_primary, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           newActivityId,
           session.accountId,
           input.occupationCategoryId,
+          input.employerName ?? null,
           input.startedOn ?? null,
+          isPrimary ? 1 : 0,
           recordedAt.toISOString(),
           recordedAt.toISOString(),
         ),
@@ -213,38 +356,240 @@ export function createActivitiesHandler(dependencies: ActivitiesDependencies) {
         .prepare(
           `INSERT INTO situation_snapshot (
              id, activity_id, observed_on, recorded_at, job_title, employment_relation,
-             sector_category_id, employment_country_code,
+             organization_nature, sector_category_id, employment_country_code,
              fixed_compensation_minor, variable_compensation_minor, compensation_currency,
              fixed_compensation_eur_minor, variable_compensation_eur_minor,
-             total_compensation_fte_eur_minor, work_ratio_basis_points, weekly_minutes,
-             source, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'EUR', ?, ?, ?, 10000, 2100, 'alumni', ?)`,
+             total_compensation_fte_eur_minor, exchange_rate_millionths,
+             exchange_rate_date, exchange_rate_source, work_ratio_basis_points, weekly_minutes,
+             work_mode, remote_days_per_week_scaled, source, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'alumni', ?)`,
         )
         .bind(
           snapshotId,
           newActivityId,
-          input.observedOn ?? isoDate(recordedAt),
+          observedOn,
           recordedAt.toISOString(),
           input.jobTitle,
           input.employmentRelation,
+          input.organizationNature ?? null,
           input.sectorCategoryId,
           input.employmentCountryCode,
-          fixedMinor,
-          variableMinor,
-          fixedMinor,
-          variableMinor,
-          totalMinor,
+          normalized.fixedMinor,
+          normalized.variableMinor,
+          normalized.currency,
+          normalized.fixedEurMinor,
+          normalized.variableEurMinor,
+          normalized.fullTimeEquivalentEurMinor,
+          normalized.quote.rateMillionths,
+          normalized.quote.rateDate,
+          normalized.quote.source,
+          normalized.schedule.workRatioBasisPoints,
+          normalized.schedule.weeklyMinutes,
+          input.workMode ?? null,
+          normalized.remoteDaysScaled,
           recordedAt.toISOString(),
         ),
-    ]);
+      ...benefitInsertStatements(dependencies.db, snapshotId, normalized, recordedAt.toISOString()),
+    ];
+    try {
+      await dependencies.db.batch(statements);
+    } catch (error: unknown) {
+      if (isConstraintError(error)) {
+        return Response.json({ error: { code: "primary_conflict" } }, { status: 409 });
+      }
+      throw error;
+    }
 
     const activities = await loadActivities(dependencies.db, session.accountId);
-    return Response.json({ activity: activities[0] }, { status: 201 });
+    return Response.json(
+      { activity: activities.find((activity) => activity.id === newActivityId) },
+      { status: 201 },
+    );
   };
 }
 
+async function allocateSnapshotId(db: D1Database, createSnapshotId: () => string): Promise<string> {
+  const candidate = createSnapshotId();
+  const existing = await db
+    .prepare("SELECT id FROM situation_snapshot WHERE id = ?")
+    .bind(candidate)
+    .first<{ id: string }>();
+  return existing ? `snapshot_${crypto.randomUUID()}` : candidate;
+}
+
+function benefitInsertStatements(
+  db: D1Database,
+  snapshotId: string,
+  normalized: NormalizedSnapshot,
+  recordedAt: string,
+) {
+  return normalized.benefits.map((benefit) =>
+    db
+      .prepare(
+        `INSERT INTO snapshot_benefit (
+           id, snapshot_id, category_id, raw_label, numeric_value_scaled, scale,
+           unit, amount_minor, currency, text_value, employer_share_basis_points, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        benefit.id,
+        snapshotId,
+        benefit.categoryId,
+        benefit.rawLabel,
+        benefit.numericValueScaled,
+        benefit.scale,
+        benefit.unit,
+        benefit.amountMinor,
+        benefit.currency,
+        benefit.textValue,
+        benefit.employerShareBasisPoints,
+        recordedAt,
+      ),
+  );
+}
+
+async function transitionActivity(
+  db: D1Database,
+  accountId: string,
+  previous: {
+    id: string;
+    is_primary: number;
+    ended_on: string | null;
+    employer_name: string | null;
+  },
+  input: CreateActivityInput,
+  recordedAt: Date,
+  createActivityId: () => string,
+  createSnapshotId: () => string,
+  normalized: NormalizedSnapshot,
+): Promise<{ activityId: string; closedOn: string }> {
+  const activityId = createActivityId();
+  const snapshotId = await allocateSnapshotId(db, createSnapshotId);
+  const transitionDate = input.startedOn ?? isoDate(recordedAt);
+  const isPrimary = input.isPrimary ?? previous.is_primary === 1;
+  const statements = [
+    ...(isPrimary
+      ? [
+          db
+            .prepare(
+              "UPDATE professional_activity SET is_primary = 0, updated_at = ? WHERE account_id = ? AND ended_on IS NULL",
+            )
+            .bind(recordedAt.toISOString(), accountId),
+        ]
+      : []),
+    db
+      .prepare(
+        `UPDATE professional_activity
+         SET ended_on = ?, is_primary = 0, updated_at = ?
+         WHERE id = ? AND account_id = ?`,
+      )
+      .bind(transitionDate, recordedAt.toISOString(), previous.id, accountId),
+    db
+      .prepare(
+        `INSERT INTO professional_activity (
+           id, account_id, occupation_category_id, employer_name, started_on, is_primary,
+           created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        activityId,
+        accountId,
+        input.occupationCategoryId,
+        input.employerName === undefined ? previous.employer_name : input.employerName,
+        transitionDate,
+        isPrimary ? 1 : 0,
+        recordedAt.toISOString(),
+        recordedAt.toISOString(),
+      ),
+    db
+      .prepare(
+        `INSERT INTO situation_snapshot (
+           id, activity_id, observed_on, recorded_at, job_title, employment_relation,
+           organization_nature, sector_category_id, employment_country_code,
+           fixed_compensation_minor, variable_compensation_minor, compensation_currency,
+           fixed_compensation_eur_minor, variable_compensation_eur_minor,
+           total_compensation_fte_eur_minor, exchange_rate_millionths,
+           exchange_rate_date, exchange_rate_source, work_ratio_basis_points, weekly_minutes,
+           work_mode, remote_days_per_week_scaled, source, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'alumni', ?)`,
+      )
+      .bind(
+        snapshotId,
+        activityId,
+        input.observedOn ?? transitionDate,
+        recordedAt.toISOString(),
+        input.jobTitle,
+        input.employmentRelation,
+        input.organizationNature ?? null,
+        input.sectorCategoryId,
+        input.employmentCountryCode,
+        normalized.fixedMinor,
+        normalized.variableMinor,
+        normalized.currency,
+        normalized.fixedEurMinor,
+        normalized.variableEurMinor,
+        normalized.fullTimeEquivalentEurMinor,
+        normalized.quote.rateMillionths,
+        normalized.quote.rateDate,
+        normalized.quote.source,
+        normalized.schedule.workRatioBasisPoints,
+        normalized.schedule.weeklyMinutes,
+        input.workMode ?? null,
+        normalized.remoteDaysScaled,
+        recordedAt.toISOString(),
+      ),
+    ...benefitInsertStatements(db, snapshotId, normalized, recordedAt.toISOString()),
+  ];
+  await db.batch(statements);
+  return { activityId, closedOn: transitionDate };
+}
+
+async function setPrimaryActivity(
+  db: D1Database,
+  accountId: string,
+  activityId: string | null,
+  isPrimary: boolean,
+  now: Date,
+): Promise<Response> {
+  if (!activityId) return new Response(null, { status: 405 });
+  const activity = await db
+    .prepare("SELECT id, ended_on FROM professional_activity WHERE id = ? AND account_id = ?")
+    .bind(activityId, accountId)
+    .first<{ id: string; ended_on: string | null }>();
+  if (!activity) return Response.json({ error: { code: "not_found" } }, { status: 404 });
+  if (activity.ended_on !== null && isPrimary) {
+    return Response.json({ error: { code: "activity_closed" } }, { status: 409 });
+  }
+  const recordedAt = now.toISOString();
+  const statements = isPrimary
+    ? [
+        db
+          .prepare(
+            "UPDATE professional_activity SET is_primary = 0, updated_at = ? WHERE account_id = ? AND ended_on IS NULL",
+          )
+          .bind(recordedAt, accountId),
+        db
+          .prepare(
+            "UPDATE professional_activity SET is_primary = 1, updated_at = ? WHERE id = ? AND account_id = ?",
+          )
+          .bind(recordedAt, activityId, accountId),
+      ]
+    : [
+        db
+          .prepare(
+            "UPDATE professional_activity SET is_primary = 0, updated_at = ? WHERE id = ? AND account_id = ?",
+          )
+          .bind(recordedAt, activityId, accountId),
+      ];
+  await db.batch(statements);
+  const updated = (await loadActivities(db, accountId)).find(
+    (candidate) => candidate.id === activityId,
+  );
+  return Response.json({ activity: updated });
+}
+
 async function loadActivityOptions(db: D1Database) {
-  const [domainsResult, occupationsResult, sectorsResult] = await Promise.all([
+  const [domainsResult, occupationsResult, sectorsResult, benefitsResult] = await Promise.all([
     db
       .prepare(
         `SELECT id, parent_id, label FROM taxonomy_category
@@ -263,6 +608,12 @@ async function loadActivityOptions(db: D1Database) {
          WHERE kind = 'sector' AND active = 1 ORDER BY sort_order, label`,
       )
       .all<TaxonomyOptionRow>(),
+    db
+      .prepare(
+        `SELECT id, parent_id, label, value_type, default_unit FROM taxonomy_category
+         WHERE kind = 'benefit' AND active = 1 ORDER BY sort_order, label`,
+      )
+      .all<TaxonomyOptionRow>(),
   ]);
 
   return {
@@ -274,6 +625,12 @@ async function loadActivityOptions(db: D1Database) {
         .map(({ id, label }) => ({ id, label })),
     })),
     sectors: sectorsResult.results.map(({ id, label }) => ({ id, label })),
+    benefits: benefitsResult.results.map(({ id, label, value_type, default_unit }) => ({
+      id,
+      label,
+      valueType: value_type,
+      defaultUnit: default_unit ?? null,
+    })),
   };
 }
 
@@ -283,6 +640,14 @@ function activityIdFromUrl(url: string): string | null {
   return encodedId ? decodeURIComponent(encodedId) : null;
 }
 
+function isPrimaryOnlyInput(input: Record<string, unknown>): input is { isPrimary: boolean } {
+  return Object.keys(input).length === 1 && typeof input.isPrimary === "boolean";
+}
+
+function isConstraintError(error: unknown): boolean {
+  return error instanceof Error && /constraint|unique/i.test(error.message);
+}
+
 async function validateActivityInput(
   db: D1Database,
   input: Record<string, unknown>,
@@ -290,6 +655,18 @@ async function validateActivityInput(
   const fields: Record<string, string> = {};
   if (!EMPLOYMENT_RELATIONS.has(String(input.employmentRelation))) {
     fields.employmentRelation = "Choisissez une relation d’emploi valide.";
+  }
+  if (
+    input.organizationNature != null &&
+    !ORGANIZATION_NATURES.has(String(input.organizationNature))
+  ) {
+    fields.organizationNature = "Choisissez une nature d’organisation valide.";
+  }
+  if (input.employerName != null && typeof input.employerName !== "string") {
+    fields.employerName = "Indiquez un nom d’organisation valide.";
+  }
+  if (input.isPrimary != null && typeof input.isPrimary !== "boolean") {
+    fields.isPrimary = "Précisez si l’activité est principale.";
   }
   if (typeof input.jobTitle !== "string" || input.jobTitle.trim().length === 0) {
     fields.jobTitle = "Indiquez votre intitulé de poste.";
@@ -303,13 +680,48 @@ async function validateActivityInput(
   if (input.observedOn != null && !isIsoDate(input.observedOn)) {
     fields.observedOn = "Indiquez une date d’observation valide.";
   }
-  if (!isEuroAmount(input.fixedCompensationEuros)) {
-    fields.fixedCompensationEuros = "Indiquez un salaire fixe positif en euros.";
+  const currency =
+    typeof input.compensationCurrency === "string" ? input.compensationCurrency : "EUR";
+  const fixedAmount = input.fixedCompensationAmount ?? input.fixedCompensationEuros;
+  try {
+    amountToMinor(Number(fixedAmount), currency);
+  } catch {
+    fields[
+      Object.hasOwn(input, "fixedCompensationAmount")
+        ? "fixedCompensationAmount"
+        : "fixedCompensationEuros"
+    ] = "Indiquez un montant et une devise cohérents.";
   }
   if (typeof input.variableCompensationKnown !== "boolean") {
     fields.variableCompensationKnown = "Précisez si la part variable est connue.";
-  } else if (input.variableCompensationKnown && !isEuroAmount(input.variableCompensationEuros)) {
-    fields.variableCompensationEuros = "Indiquez une part variable positive en euros.";
+  } else if (input.variableCompensationKnown) {
+    const variableAmount = input.variableCompensationAmount ?? input.variableCompensationEuros;
+    try {
+      if (variableAmount === undefined) throw new RangeError("Missing variable compensation.");
+      amountToMinor(Number(variableAmount), currency);
+    } catch {
+      fields[
+        Object.hasOwn(input, "variableCompensationAmount")
+          ? "variableCompensationAmount"
+          : "variableCompensationEuros"
+      ] = "Indiquez une part variable cohérente.";
+    }
+  }
+  try {
+    deriveWorkSchedule({
+      workRatioPercent:
+        typeof input.workRatioPercent === "number" ? input.workRatioPercent : undefined,
+      weeklyHours: typeof input.weeklyHours === "number" ? input.weeklyHours : undefined,
+    });
+  } catch {
+    fields.workSchedule = "La quotité et la durée hebdomadaire sont incohérentes.";
+  }
+  if (input.remoteDaysPerWeek != null) {
+    try {
+      remoteDaysToScaled(Number(input.remoteDaysPerWeek));
+    } catch {
+      fields.remoteDaysPerWeek = "Indiquez entre zéro et cinq jours, par demi-journée.";
+    }
   }
 
   const occupation =
@@ -345,7 +757,8 @@ async function loadActivities(db: D1Database, accountId: string) {
   const result = await db
     .prepare(
       `SELECT activity.id AS activity_id, activity.is_primary, activity.started_on,
-              snapshot.employment_relation,
+              activity.ended_on, activity.employer_name,
+              snapshot.employment_relation, snapshot.organization_nature,
               domain.id AS domain_id, domain.label AS domain_label,
               occupation.id AS occupation_id, occupation.label AS occupation_label,
               snapshot.job_title,
@@ -363,7 +776,7 @@ async function loadActivities(db: D1Database, accountId: string) {
        INNER JOIN situation_snapshot AS snapshot ON snapshot.id = (
          SELECT candidate.id FROM situation_snapshot AS candidate
          WHERE candidate.activity_id = activity.id
-         ORDER BY candidate.observed_on DESC, candidate.recorded_at DESC LIMIT 1
+         ORDER BY candidate.observed_on DESC, candidate.recorded_at DESC, candidate.rowid DESC LIMIT 1
        )
        INNER JOIN taxonomy_category AS sector ON sector.id = snapshot.sector_category_id
        WHERE activity.account_id = ?
@@ -376,7 +789,10 @@ async function loadActivities(db: D1Database, accountId: string) {
     id: row.activity_id,
     isPrimary: row.is_primary === 1,
     startedOn: row.started_on,
+    endedOn: row.ended_on,
+    employerName: row.employer_name,
     employmentRelation: row.employment_relation,
+    organizationNature: row.organization_nature,
     domain: { id: row.domain_id, label: row.domain_label },
     occupation: { id: row.occupation_id, label: row.occupation_label },
     jobTitle: row.job_title,
@@ -440,15 +856,6 @@ function isIsoDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const timestamp = Date.parse(`${value}T00:00:00.000Z`);
   return Number.isFinite(timestamp) && isoDate(new Date(timestamp)) === value;
-}
-
-function isEuroAmount(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isFinite(value) &&
-    value >= 0 &&
-    Number.isInteger(value * 100)
-  );
 }
 
 function invalidActivity(fields: Record<string, string>): Response {

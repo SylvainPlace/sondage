@@ -2,25 +2,9 @@
   position: relative;
   overflow: hidden;
   color: var(--nil-text);
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.96);
-  border-radius: 1.75rem;
-  box-shadow: 0 2rem 5rem rgba(20, 43, 78, 0.16);
-  backdrop-filter: blur(18px);
-}
-
-.card::after {
-  position: absolute;
-  right: -3rem;
-  bottom: -4rem;
-  width: 11rem;
-  height: 11rem;
-  background: var(--nil-gradient-flow);
-  border-radius: 50%;
-  content: "";
-  filter: blur(3rem);
-  opacity: 0.12;
-  pointer-events: none;
+  background: var(--nil-surface-raised);
+  border: 1px solid var(--nil-border);
+  border-radius: var(--nil-radius-md);
 }
 
 .tabs {
@@ -158,6 +142,8 @@
 }
 
 .textButton {
+  min-height: 2.5rem;
+  padding: .4rem 0;
   color: var(--nil-text-secondary);
   background: transparent;
   border: 0;

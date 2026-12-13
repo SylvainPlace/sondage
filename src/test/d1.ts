@@ -18,6 +18,10 @@ const D1_MIGRATIONS = [
   "0002_seed_taxonomies.sql",
   "0003_activation_grants.sql",
   "0004_session_security.sql",
+  "0005_other_occupations_by_domain.sql",
+  "0006_taxonomy_reclassifications.sql",
+  "0007_idea_migration.sql",
+  "0008_auth_rate_limit.sql",
 ] as const;
 
 function splitSqlStatements(sql: string): string[] {

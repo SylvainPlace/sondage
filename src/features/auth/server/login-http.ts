@@ -11,6 +11,7 @@ interface LoginDependencies {
   identity: Pick<IdentityProvider, "authenticateWithPassword">;
   sessionPepper: string;
   now?: () => Date;
+  allowLocalAccountLinking?: boolean;
 }
 
 interface LoginBody {
@@ -38,7 +39,24 @@ export function createLoginHandler(dependencies: LoginDependencies) {
       return authError("invalid_credentials", "Identifiants invalides", 401);
     }
 
-    const account = await new AccountRepository(dependencies.db).findByEmail(emailNormalized);
+    const accounts = new AccountRepository(dependencies.db);
+    let account = await accounts.findByEmail(emailNormalized);
+    if (
+      dependencies.allowLocalAccountLinking === true &&
+      account?.status === "eligible" &&
+      !account.firebaseUid
+    ) {
+      const linkedAt = now().toISOString();
+      await dependencies.db
+        .prepare(
+          `UPDATE account
+           SET firebase_uid = ?, status = 'active', activated_at = ?, updated_at = ?
+           WHERE id = ? AND status = 'eligible' AND firebase_uid IS NULL`,
+        )
+        .bind(identity.uid, linkedAt, linkedAt, account.id)
+        .run();
+      account = await accounts.findByEmail(emailNormalized);
+    }
     if (
       !account ||
       account.status !== "active" ||

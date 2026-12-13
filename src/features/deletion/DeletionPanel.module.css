@@ -1,0 +1,103 @@
+.panel {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  margin-top: 2rem;
+  overflow: hidden;
+  color: var(--nil-surface-raised);
+  background: var(--nil-navy-950);
+  border: 1px solid var(--nil-border-strong);
+  border-radius: var(--nil-radius-md);
+  box-shadow: var(--nil-shadow-md);
+}
+
+.number {
+  display: grid;
+  place-content: center;
+  color: var(--nil-cyan-400);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 3rem;
+  text-align: center;
+  background: color-mix(in srgb, var(--nil-royal-600) 24%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--nil-surface-raised) 12%, transparent);
+}
+
+.number small {
+  font-family: inherit;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.content {
+  padding: 1.25rem;
+}
+
+.content > span {
+  color: var(--nil-cyan-400);
+  font-size: 0.62rem;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+}
+
+.content h2 {
+  margin-top: 0.25rem;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.65rem;
+  font-weight: 400;
+}
+
+.content p,
+.content label {
+  margin-top: 0.65rem;
+  color: color-mix(in srgb, var(--nil-surface-raised) 74%, transparent);
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+
+.content label {
+  display: flex;
+  gap: 0.55rem;
+  align-items: start;
+}
+
+.content label input {
+  margin-top: 0.2rem;
+}
+
+.content button {
+  min-height: 2.6rem;
+  margin-top: 0.85rem;
+  padding: 0.6rem 0.9rem;
+  color: var(--nil-navy-950);
+  font-size: 0.7rem;
+  font-weight: 850;
+  background: var(--nil-cyan-400);
+  border: 0;
+  border-radius: var(--nil-radius-sm);
+}
+
+.content button:disabled {
+  opacity: 0.48;
+}
+
+.content .message {
+  color: var(--nil-surface-raised);
+  border-left: 2px solid var(--nil-danger);
+  padding-left: 0.6rem;
+}
+
+@media (max-width: 560px) {
+  .panel {
+    grid-template-columns: 1fr;
+  }
+
+  .number {
+    display: flex;
+    gap: 0.4rem;
+    align-items: baseline;
+    padding: 0.75rem;
+    border-right: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--nil-surface-raised) 12%, transparent);
+  }
+}

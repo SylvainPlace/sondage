@@ -31,6 +31,15 @@ describe("D1 migrations", () => {
          WHERE name IN ('csrf_token_hash', 'authenticated_at') ORDER BY name`,
       )
       .all<{ name: string }>();
+    const otherSoftwareOccupation = await database.db
+      .prepare(
+        `SELECT parent_id, label FROM taxonomy_category
+         WHERE id = 'occupation_software_other'`,
+      )
+      .first<{ parent_id: string; label: string }>();
+    const authRateLimitTable = await database.db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'auth_rate_limit'")
+      .first<{ name: string }>();
 
     expect(configuration).toEqual({ id: 1 });
     expect(seededDomain).toEqual({ label: "Ingénierie logicielle" });
@@ -39,6 +48,11 @@ describe("D1 migrations", () => {
       "authenticated_at",
       "csrf_token_hash",
     ]);
+    expect(otherSoftwareOccupation).toEqual({
+      parent_id: "domain_software",
+      label: "Autre",
+    });
+    expect(authRateLimitTable).toEqual({ name: "auth_rate_limit" });
   });
 
   it("upgrades the previous schema without losing existing accounts", async () => {

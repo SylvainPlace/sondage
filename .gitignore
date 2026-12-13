@@ -45,6 +45,7 @@ next-env.d.ts
 .open-next
 .wrangler
 worker-configuration.d.ts
+/backups/
 
 # several ai tools i test with, so don't want to commit config files (or until they're standardized)
 .opencode/

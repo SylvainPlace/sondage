@@ -1,0 +1,297 @@
+.console {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow: hidden;
+  color: white;
+  background: var(--nil-navy-950);
+  border-radius: var(--nil-radius-lg);
+  box-shadow: var(--nil-shadow-md);
+}
+
+.metrics article {
+  position: relative;
+  min-height: 6rem;
+  padding: 1.2rem;
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.metrics article:last-child {
+  border-right: 0;
+}
+.metrics article > span {
+  color: var(--nil-cyan-400);
+  font-size: 0.62rem;
+  font-weight: 850;
+  letter-spacing: 0.15em;
+}
+.metrics strong {
+  display: block;
+  margin-top: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 2.65rem;
+  font-weight: 400;
+  line-height: 1;
+}
+.metrics p {
+  margin-top: 0.5rem;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 0.7rem;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(17rem, 0.65fr) minmax(0, 1.35fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.importPanel,
+.ledger,
+.verifyPanel {
+  background: var(--nil-surface-raised);
+  border: 1px solid var(--nil-border);
+  border-radius: var(--nil-radius-lg);
+  box-shadow: var(--nil-shadow-sm);
+}
+
+.importPanel {
+  display: grid;
+  gap: 1rem;
+  padding: 1.35rem;
+}
+.eyebrow {
+  color: var(--nil-blue-700);
+  font-size: 0.61rem;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+}
+.importPanel h2,
+.ledger h2,
+.verifyPanel h2 {
+  color: var(--nil-navy-950);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.45rem;
+  font-weight: 400;
+}
+.importPanel > p {
+  color: var(--nil-text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+.importPanel label,
+.emailForm label,
+.verifyPanel label {
+  display: grid;
+  gap: 0.45rem;
+  color: var(--nil-navy-800);
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+.importPanel textarea,
+.emailForm input,
+.verifyPanel input {
+  width: 100%;
+  padding: 0.75rem;
+  color: var(--nil-text);
+  background: var(--nil-surface-page);
+  border: 1px solid var(--nil-border-strong);
+  border-radius: var(--nil-radius-md);
+  font: inherit;
+  resize: vertical;
+}
+.importPanel button,
+.rowActions button,
+.emailForm button,
+.verifyPanel button {
+  padding: 0.68rem 0.8rem;
+  border: 0;
+  border-radius: var(--nil-radius-md);
+  font: inherit;
+  font-size: 0.69rem;
+  font-weight: 820;
+  cursor: pointer;
+}
+.importPanel > button,
+.emailForm button,
+.verifyPanel button {
+  color: white;
+  background: var(--nil-gradient-action);
+}
+button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+.report {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.8rem;
+  color: var(--nil-text-secondary);
+  background: color-mix(in srgb, var(--nil-cyan-400) 8%, white);
+  border-radius: var(--nil-radius-md);
+  font-size: 0.67rem;
+}
+.report strong {
+  color: var(--nil-success);
+}
+
+.ledger {
+  overflow: hidden;
+}
+.ledger > header {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 1.35rem;
+  border-bottom: 1px solid var(--nil-border);
+}
+.ledger > header p {
+  color: var(--nil-text-muted);
+  font-size: 0.65rem;
+}
+.accountList {
+  display: grid;
+}
+.accountRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 1rem;
+  align-items: center;
+  padding: 1rem 1.35rem;
+  border-bottom: 1px solid var(--nil-border);
+}
+.accountRow:last-child {
+  border-bottom: 0;
+}
+.identity {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-width: 0;
+}
+.identity div {
+  overflow-wrap: anywhere;
+  display: grid;
+  min-width: 0;
+}
+.identity strong {
+  color: var(--nil-navy-950);
+  font-size: 0.83rem;
+}
+.identity span:last-child {
+  color: var(--nil-text-muted);
+  font-size: 0.72rem;
+}
+.statusDot {
+  width: 0.55rem;
+  height: 0.55rem;
+  flex: 0 0 auto;
+  background: currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 12%, transparent);
+}
+.statusBadge {
+  padding: 0.3rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.59rem;
+  font-weight: 850;
+}
+.active {
+  color: var(--nil-success);
+  background: color-mix(in srgb, var(--nil-turquoise-400) 10%, white);
+}
+.eligible {
+  color: var(--nil-blue-700);
+  background: color-mix(in srgb, var(--nil-cyan-400) 12%, white);
+}
+.suspended {
+  color: var(--nil-danger);
+  background: color-mix(in srgb, var(--nil-danger) 8%, white);
+}
+.deletion_pending {
+  color: var(--nil-text-muted);
+  background: var(--nil-surface-soft);
+}
+.rowActions {
+  display: flex;
+  gap: 0.4rem;
+}
+.rowActions button {
+  color: var(--nil-blue-700);
+  background: var(--nil-surface-soft);
+}
+.rowActions button:first-child {
+  color: var(--nil-danger);
+}
+.emailForm {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr auto;
+  gap: 0.7rem;
+  align-items: end;
+  padding: 0.85rem;
+  background: var(--nil-surface-page);
+  border-radius: var(--nil-radius-md);
+}
+.verifyPanel {
+  display: grid;
+  grid-template-columns: 1fr minmax(12rem, 0.4fr) auto;
+  gap: 1rem;
+  align-items: end;
+  padding: 1.2rem;
+  border-left: 4px solid var(--nil-cyan-400);
+}
+.error,
+.state {
+  margin: 1rem;
+  padding: 0.9rem;
+  color: var(--nil-danger);
+  background: color-mix(in srgb, var(--nil-danger) 7%, white);
+  border-radius: var(--nil-radius-md);
+  font-size: 0.72rem;
+}
+
+@media (max-width: 1150px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .metrics article:nth-child(2) {
+    border-right: 0;
+  }
+  .metrics article:nth-child(-n + 2) {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  }
+}
+
+@media (max-width: 620px) {
+  .accountRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ledger > header {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .emailForm input {
+    min-width: 0;
+  }
+  .rowActions {
+    grid-column: 1 / -1;
+  }
+  .rowActions button {
+    flex: 1;
+  }
+  .emailForm,
+  .verifyPanel {
+    grid-template-columns: 1fr;
+  }
+}

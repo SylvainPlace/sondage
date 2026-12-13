@@ -15,6 +15,8 @@ export interface IdentityProvider {
     password: string;
   }): Promise<VerifiedIdentity>;
   resetPassword(input: { uid: string; password: string }): Promise<void>;
+  updateEmail(input: { uid: string; emailNormalized: string }): Promise<void>;
+  deleteAccount?(uid: string): Promise<void>;
 }
 
 export interface EmailMessage {

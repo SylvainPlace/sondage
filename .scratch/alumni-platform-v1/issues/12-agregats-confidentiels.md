@@ -8,22 +8,22 @@ individuelle.
 actuelle ; 09 — Normaliser rémunérations, temps de travail et avantages ; 11 —
 Importer le sondage historique.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Le contrat statistique accepte uniquement des dimensions, mesures,
+- [x] Le contrat statistique accepte uniquement des dimensions, mesures,
       périodes et combinaisons de filtres placées sur liste blanche.
-- [ ] Tous les filtres sont appliqués avant de compter les alumni distincts.
-- [ ] Un segment de deux alumni actuels ou moins retourne un résultat masqué,
+- [x] Tous les filtres sont appliqués avant de compter les alumni distincts.
+- [x] Un segment de deux alumni actuels ou moins retourne un résultat masqué,
       même si ces personnes possèdent plusieurs relevés.
-- [ ] Un segment de trois alumni distincts devient visible avec sa taille
+- [x] Un segment de trois alumni distincts devient visible avec sa taille
       d’échantillon.
-- [ ] Entre trois et sept profils récents, actuel et historique sont retournés
+- [x] Entre trois et sept profils récents, actuel et historique sont retournés
       séparément avec un avertissement.
-- [ ] À huit profils récents, l’actuel devient la référence principale et
+- [x] À huit profils récents, l’actuel devient la référence principale et
       l’historique reste une comparaison.
-- [ ] Les agrégats fournissent médiane, moyenne arrondie, rémunération totale et
+- [x] Les agrégats fournissent médiane, moyenne arrondie, rémunération totale et
       évolution sans renvoyer les relevés sources.
-- [ ] Les facettes rares, tranches et filtres voisins empêchent les différences
+- [x] Les facettes rares, tranches et filtres voisins empêchent les différences
       les plus évidentes et les réponses interdisent le cache partagé.
-- [ ] Les jeux de test couvrent précisément 2, 3, 7 et 8 alumni, plusieurs
+- [x] Les jeux de test couvrent précisément 2, 3, 7 et 8 alumni, plusieurs
       relevés par personne et des filtres quasi identiques.

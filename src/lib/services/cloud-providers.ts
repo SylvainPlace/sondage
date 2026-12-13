@@ -52,12 +52,44 @@ export class ResendEmailProvider implements EmailProvider {
   ) {}
 
   async send(message: EmailMessage): Promise<{ messageId: string }> {
-    if (message.template !== "activation-code" && message.template !== "password-reset-code") {
+    if (
+      message.template !== "activation-code" &&
+      message.template !== "password-reset-code" &&
+      message.template !== "email-change-code" &&
+      message.template !== "alumni-invitation" &&
+      message.template !== "alumni-invitation-reminder" &&
+      message.template !== "profile-reminder"
+    ) {
       throw new Error(`Unsupported email template: ${message.template}`);
     }
 
     const code = escapeHtml(message.variables.code ?? "");
     const expiresInMinutes = escapeHtml(message.variables.expiresInMinutes ?? "10");
+    const actionUrl = escapeHtml(
+      message.variables.activationUrl ?? message.variables.dashboardUrl ?? "",
+    );
+    const campaign =
+      message.template === "alumni-invitation" ||
+      message.template === "alumni-invitation-reminder" ||
+      message.template === "profile-reminder";
+    const subject =
+      message.template === "alumni-invitation"
+        ? "Rejoignez le réseau alumni NIL"
+        : message.template === "alumni-invitation-reminder"
+          ? "Votre invitation au réseau alumni NIL"
+          : message.template === "profile-reminder"
+            ? "Votre situation professionnelle est-elle toujours à jour ?"
+            : message.template === "activation-code"
+              ? "Votre code d’activation"
+              : message.template === "email-change-code"
+                ? "Vérifiez votre nouvelle adresse"
+                : "Votre code de récupération";
+    const html = campaign
+      ? `<p>${message.template === "profile-reminder" ? "Actualisez ou confirmez votre situation professionnelle." : "Votre espace alumni NIL vous attend."}</p><p><a href="${actionUrl}">Ouvrir mon espace alumni</a></p>`
+      : `<p>Votre code est :</p><p><strong>${code}</strong></p><p>Il expire dans ${expiresInMinutes} minutes.</p>`;
+    const text = campaign
+      ? `${message.template === "profile-reminder" ? "Actualisez ou confirmez votre situation professionnelle" : "Votre espace alumni NIL vous attend"} : ${message.variables.activationUrl ?? message.variables.dashboardUrl ?? ""}`
+      : `Votre code est ${message.variables.code ?? ""}. Il expire dans ${message.variables.expiresInMinutes ?? "10"} minutes.`;
     const response = await this.fetcher("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -68,12 +100,9 @@ export class ResendEmailProvider implements EmailProvider {
       body: JSON.stringify({
         from: this.from,
         to: [message.to],
-        subject:
-          message.template === "activation-code"
-            ? "Votre code d’activation"
-            : "Votre code de récupération",
-        html: `<p>Votre code est :</p><p><strong>${code}</strong></p><p>Il expire dans ${expiresInMinutes} minutes.</p>`,
-        text: `Votre code est ${message.variables.code ?? ""}. Il expire dans ${message.variables.expiresInMinutes ?? "10"} minutes.`,
+        subject,
+        html,
+        text,
       }),
     });
     if (!response.ok) throw new Error(`Resend request failed (${response.status})`);
@@ -146,6 +175,44 @@ export class FirebaseIdentityProvider implements IdentityProvider {
       },
     );
     if (!response.ok) throw new Error(`Firebase admin update failed (${response.status})`);
+  }
+
+  async updateEmail(input: { uid: string; emailNormalized: string }): Promise<void> {
+    if (!this.adminCredentials) throw new Error("Firebase admin credentials are required");
+    const accessToken = this.adminAccessTokenFactory
+      ? await this.adminAccessTokenFactory()
+      : await createGoogleAccessToken(this.adminCredentials, this.fetcher);
+    const response = await this.fetcher(
+      `${FIREBASE_API}/projects/${encodeURIComponent(this.adminCredentials.projectId)}/accounts:update`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ localId: input.uid, email: input.emailNormalized }),
+      },
+    );
+    if (!response.ok) throw new Error(`Firebase admin update failed (${response.status})`);
+  }
+
+  async deleteAccount(uid: string): Promise<void> {
+    if (!this.adminCredentials) throw new Error("Firebase admin credentials are required");
+    const accessToken = this.adminAccessTokenFactory
+      ? await this.adminAccessTokenFactory()
+      : await createGoogleAccessToken(this.adminCredentials, this.fetcher);
+    const response = await this.fetcher(
+      `${FIREBASE_API}/projects/${encodeURIComponent(this.adminCredentials.projectId)}/accounts:delete`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ localId: uid }),
+      },
+    );
+    if (!response.ok) throw new Error(`Firebase admin deletion failed (${response.status})`);
   }
 
   private async passwordRequest(

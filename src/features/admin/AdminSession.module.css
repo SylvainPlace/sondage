@@ -1,0 +1,16 @@
+.dialog {
+  margin: auto;
+  width: min(24rem, calc(100% - 2rem));
+  padding: 1.5rem;
+  color: var(--nil-navy-950);
+  border: 1px solid var(--nil-border);
+  border-radius: var(--nil-radius-md);
+}
+.dialog::backdrop { background: rgb(10 26 80 / 45%); backdrop-filter: blur(5px); }
+.dialog h2 { font: 400 1.8rem/1.15 Georgia, serif; margin-bottom: 1.25rem; }
+.dialog form, .dialog label { display: grid; gap: .75rem; }
+.dialog input, .dialog button { min-width: 0; padding: .8rem; border: 1px solid var(--nil-border); border-radius: 8px; font: inherit; }
+.dialog button { color: white; background: var(--nil-blue-700); cursor: pointer; }
+.dialog a { color: var(--nil-blue-700); text-align: center; }
+.dialog p { color: var(--nil-danger); }
+.dialog div button { margin: auto; background: transparent; color: var(--nil-blue-700); }

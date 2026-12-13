@@ -1,0 +1,203 @@
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.state,
+.panel {
+  padding: 1.5rem;
+  background: #fff;
+  border: 1px solid var(--nil-border);
+  border-radius: 16px;
+  box-shadow: var(--nil-shadow-sm);
+}
+
+.panel header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.panel header span {
+  color: var(--nil-blue-700);
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.panel h2 {
+  margin: 0.35rem 0 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.7rem;
+  font-weight: 400;
+}
+
+.panel header > strong {
+  color: var(--nil-text-secondary);
+  font-size: 0.8rem;
+}
+
+.configGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+
+.configGrid label,
+.scheduleFields label {
+  display: grid;
+  gap: 0.4rem;
+  color: var(--nil-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.configGrid input,
+.scheduleFields input {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.65rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--nil-border);
+  border-radius: 9px;
+}
+
+.configGrid small {
+  font-weight: 400;
+}
+
+.actions,
+.scheduleFields {
+  display: flex;
+  align-items: end;
+  gap: 0.6rem;
+  margin-top: 1.2rem;
+}
+
+.actions button,
+.scheduleFields button {
+  min-height: 2.7rem;
+  padding: 0.65rem 1rem;
+  color: #fff;
+  background: var(--nil-blue-700);
+  border: 0;
+  border-radius: 9px;
+  font-weight: 750;
+}
+
+.actions .paused {
+  color: var(--nil-blue-700);
+  background: #eaf6ff;
+}
+
+.candidates {
+  display: grid;
+  max-height: 13rem;
+  padding: 0.75rem;
+  gap: 0.4rem;
+  overflow: auto;
+  background: #f8fcff;
+  border: 1px solid var(--nil-border);
+  border-radius: 10px;
+}
+
+.candidates label {
+  display: flex;
+  min-height: 2.3rem;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.scheduleFields label {
+  flex: 1;
+}
+
+.tableWrap {
+  overflow: auto;
+}
+
+.tableWrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.83rem;
+}
+
+.tableWrap th,
+.tableWrap td {
+  padding: 0.8rem;
+  text-align: left;
+  border-bottom: 1px solid var(--nil-border);
+}
+
+.tableWrap th {
+  color: var(--nil-text-secondary);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.badge {
+  display: inline-flex;
+  padding: 0.3rem 0.55rem;
+  background: #edf3f8;
+  border-radius: 999px;
+}
+
+.sent {
+  color: #146057;
+  background: #e8f8f3;
+}
+
+.failed {
+  color: #8a2731;
+  background: #fff0f1;
+}
+
+.retry {
+  color: #7a5210;
+  background: #fff7df;
+}
+
+.error,
+.message {
+  padding: 1rem;
+  border-radius: 10px;
+}
+
+.error {
+  color: #8a2731;
+  background: #fff0f1;
+}
+
+.message {
+  color: #146057;
+  background: #e8f8f3;
+}
+
+@media (max-width: 760px) {
+  .configGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .panel header,
+  .actions,
+  .scheduleFields {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .actions button,
+  .scheduleFields button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .configGrid {
+    grid-template-columns: 1fr;
+  }
+}

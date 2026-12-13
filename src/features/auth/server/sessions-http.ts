@@ -21,7 +21,7 @@ export function createSessionsHandler(dependencies: SessionsDependencies) {
   return async function handleSessions(request: Request): Promise<Response> {
     const cookies = parseCookies(request.headers.get("cookie"));
     const sessionToken = cookies.get("__Host-alumni_session");
-    if (!sessionToken) return unauthorized();
+    if (!sessionToken) return unauthorized(request);
 
     const authenticated = await authenticateSession(
       sessions,
@@ -29,7 +29,28 @@ export function createSessionsHandler(dependencies: SessionsDependencies) {
       dependencies.sessionPepper,
       now(),
     );
-    if (!authenticated) return unauthorized();
+    if (!authenticated) return unauthorized(request);
+
+    if (request.method === "HEAD") {
+      const response = new Response(null, {
+        status: 204,
+        headers: { "Cache-Control": "private, no-store" },
+      });
+      // Another request may already have extended the session in D1.
+      const attributes = `Path=/; Secure; SameSite=Lax; Expires=${new Date(authenticated.expiresAt).toUTCString()}`;
+      response.headers.append(
+        "Set-Cookie",
+        `__Host-alumni_session=${sessionToken}; HttpOnly; ${attributes}`,
+      );
+      const csrf = cookies.get("__Host-alumni_csrf");
+      if (
+        csrf &&
+        (await hashOpaqueToken(csrf, dependencies.sessionPepper)) === authenticated.csrfTokenHash
+      ) {
+        response.headers.append("Set-Cookie", `__Host-alumni_csrf=${csrf}; ${attributes}`);
+      }
+      return response;
+    }
 
     if (request.method === "GET") {
       const activeSessions = await sessions.listActiveForAccount(
@@ -87,6 +108,8 @@ export function createSessionsHandler(dependencies: SessionsDependencies) {
       );
     }
 
+    if (["current", "all", authenticated.sessionId].includes(body.sessionId))
+      return clearSession(204);
     return new Response(null, { status: 204 });
   };
 }
@@ -116,7 +139,15 @@ function parseCookies(header: string | null): Map<string, string> {
   return cookies;
 }
 
-function unauthorized(): Response {
+function clearSession(status: 204 | 401): Response {
+  const response = new Response(null, { status, headers: { "Cache-Control": "no-store" } });
+  const clear = "Path=/; Secure; SameSite=Lax; Max-Age=0";
+  response.headers.append("Set-Cookie", `__Host-alumni_session=; HttpOnly; ${clear}`);
+  response.headers.append("Set-Cookie", `__Host-alumni_csrf=; ${clear}`);
+  return response;
+}
+function unauthorized(request: Request): Response {
+  if (request.method === "HEAD") return clearSession(401);
   return Response.json(
     { error: { code: "unauthorized", message: "Session invalide ou expirée" } },
     { status: 401 },

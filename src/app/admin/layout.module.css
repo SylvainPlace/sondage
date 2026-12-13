@@ -1,0 +1,13 @@
+.content {
+  margin-inline-start: var(--nil-sidebar-width);
+  min-height: 100svh;
+  padding: clamp(1.25rem, 4vw, 4rem);
+  background: var(--nil-surface-page);
+}
+.content main { max-width: 80rem; margin: auto; }
+.content h1 {
+  margin: 0 0 1.75rem;
+  color: var(--nil-navy-950);
+  font: 400 clamp(2rem, 4vw, 3.25rem)/1.1 Georgia, serif;
+}
+@media (max-width: 940px) { .content { margin-inline-start: 0; } }

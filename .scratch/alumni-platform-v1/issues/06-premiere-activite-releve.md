@@ -6,21 +6,21 @@ temps plein.
 
 **Blocked by:** 05 — Compléter le profil alumni.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] L’alumni peut créer une activité avec relation de travail, domaine
+- [x] L’alumni peut créer une activité avec relation de travail, domaine
       professionnel, métier, intitulé de poste, secteur d’activité, pays
       d’emploi et date de début facultative.
-- [ ] Le premier relevé enregistre une date d’observation modifiable,
+- [x] Le premier relevé enregistre une date d’observation modifiable,
       initialisée au jour de la saisie.
-- [ ] Le premier relevé accepte un salaire fixe, un variable connu ou inconnu
+- [x] Le premier relevé accepte un salaire fixe, un variable connu ou inconnu
       et les conditions minimales d’un temps plein en euros.
-- [ ] Le cockpit ou l’espace de contribution restitue immédiatement l’activité
+- [x] Le cockpit ou l’espace de contribution restitue immédiatement l’activité
       et son relevé après création.
-- [ ] L’alumni peut corriger puis supprimer uniquement ses propres données.
-- [ ] Les champs non pertinents pour une relation de travail ne sont pas rendus
+- [x] L’alumni peut corriger puis supprimer uniquement ses propres données.
+- [x] Les champs non pertinents pour une relation de travail ne sont pas rendus
       artificiellement obligatoires.
-- [ ] Les entrées inconnues sont refusées et aucune propriété de compte fournie
+- [x] Les entrées inconnues sont refusées et aucune propriété de compte fournie
       par le client n’est utilisée comme autorité.
-- [ ] Les tests HTTP couvrent le parcours heureux, les validations et les
+- [x] Les tests HTTP couvrent le parcours heureux, les validations et les
       tentatives de lecture ou modification par un autre compte.

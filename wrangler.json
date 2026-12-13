@@ -1,6 +1,7 @@
 {
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "sondage",
-  "main": ".open-next/worker.js",
+  "main": "custom-worker.ts",
   "compatibility_date": "2026-09-19",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
@@ -8,7 +9,11 @@
     "directory": ".open-next/assets"
   },
   "vars": {
-    "NEXTJS_ENV": "production"
+    "NEXTJS_ENV": "production",
+    "APP_BASE_URL": "https://sondage.sy-vain001.workers.dev"
+  },
+  "triggers": {
+    "crons": ["15 7 * * *"]
   },
   "images": {
     "binding": "IMAGES"
@@ -26,6 +31,10 @@
       "head_sampling_rate": 1,
       "invocation_logs": true,
       "persist": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.05
     }
   }
 }

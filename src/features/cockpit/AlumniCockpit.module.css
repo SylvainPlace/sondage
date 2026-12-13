@@ -1,0 +1,314 @@
+.shell {
+  min-height: 100svh;
+  color: var(--nil-text);
+  background:
+    linear-gradient(135deg, rgba(48, 132, 228, 0.06), transparent 32rem), var(--nil-surface-page);
+}
+.main {
+  max-width: 92rem;
+  min-height: 100svh;
+  margin-left: var(--nil-sidebar-width);
+  padding: clamp(2rem, 5vw, 4.5rem);
+}
+.intro {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 2rem;
+  margin-bottom: 2rem;
+}
+.eyebrow {
+  color: var(--nil-blue-700);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+}
+.intro h1 {
+  max-width: 52rem;
+  margin: 0.65rem 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2.5rem, 5vw, 4.75rem);
+  font-weight: 400;
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+}
+.primaryAction,
+.emptyState > a {
+  display: inline-flex;
+  min-height: 3rem;
+  padding: 0.85rem 1.2rem;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: #fff;
+  background: var(--nil-gradient-action);
+  border-radius: 12px;
+  box-shadow: var(--nil-shadow-md);
+  font-weight: 750;
+}
+.freshness {
+  display: flex;
+  min-height: 3.5rem;
+  padding: 0.8rem 1rem;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  background: #fff;
+  border: 1px solid var(--nil-border);
+  border-radius: 12px;
+  font-size: 0.875rem;
+}
+.freshness > span:not(.statusDot) {
+  color: var(--nil-text-secondary);
+}
+.freshness a {
+  margin-left: auto;
+  color: var(--nil-blue-700);
+  font-weight: 750;
+}
+.statusDot {
+  width: 0.65rem;
+  height: 0.65rem;
+  background: var(--nil-turquoise-400);
+  border: 3px solid rgba(53, 198, 198, 0.2);
+  border-radius: 50%;
+  box-sizing: content-box;
+}
+.needs_confirmation .statusDot {
+  background: #d69221;
+  border-color: rgba(214, 146, 33, 0.2);
+}
+.historical .statusDot {
+  background: #7d89a2;
+  border-color: rgba(125, 137, 162, 0.2);
+}
+.primaryGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 1rem;
+}
+.situationCard,
+.comparison,
+.insightCard,
+.emptyState {
+  background: #fff;
+  border: 1px solid var(--nil-border);
+  border-radius: 20px;
+  box-shadow: var(--nil-shadow-sm);
+}
+.situationCard {
+  padding: clamp(1.5rem, 3vw, 2.5rem);
+}
+.situationCard header,
+.comparison header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.situationCard header small,
+.comparison header small {
+  color: var(--nil-text-secondary);
+}
+.situationCard h2 {
+  margin: 1.7rem 0 0.35rem;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.65rem, 2.2vw, 2.25rem);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+  letter-spacing: -0.04em;
+}
+.employer {
+  color: var(--nil-text-secondary);
+  font-size: 1.05rem;
+}
+.situationCard dl {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1px;
+  margin: 2.25rem 0 1.5rem;
+  overflow: hidden;
+  background: var(--nil-border);
+  border: 1px solid var(--nil-border);
+  border-radius: 12px;
+}
+.situationCard dl div {
+  padding: 1.15rem;
+  background: #fff;
+}
+.situationCard dt {
+  color: var(--nil-text-secondary);
+  font-size: 0.72rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+.situationCard dd {
+  margin: 0.45rem 0 0;
+  color: var(--nil-navy-950);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.35rem;
+}
+.situationCard > a,
+.comparison > a,
+.insightCard > a {
+  color: var(--nil-blue-700);
+  font-size: 0.875rem;
+  font-weight: 750;
+}
+.comparison {
+  min-width: 0;
+  padding: clamp(1rem, 2.5vw, 2rem);
+  border-top: 3px solid var(--nil-blue-500);
+}
+.comparison h2 {
+  margin-bottom: 1.25rem;
+  font:
+    400 clamp(1.65rem, 2.5vw, 2.25rem)/1.1 Georgia,
+    serif;
+}
+.comparison table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: clamp(0.8rem, 1.1vw, 0.96rem);
+  font-variant-numeric: tabular-nums;
+}
+.comparison th,
+.comparison td {
+  padding: 0.85rem 0.15rem;
+  border-bottom: 1px solid var(--nil-border);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.comparison th:first-child {
+  width: 40%;
+  text-align: left;
+}
+.comparison td:last-child {
+  color: var(--nil-blue-700);
+  font-weight: 650;
+}
+.comparison small,
+.comparison p {
+  display: block;
+  color: var(--nil-text-secondary);
+  font-weight: 400;
+}
+.comparison p {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.875rem;
+}
+@media (max-width: 1200px) {
+  .primaryGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.secondaryGrid {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr 0.9fr;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.insightCard {
+  position: relative;
+  min-height: 15rem;
+  padding: 1.5rem;
+  overflow: hidden;
+}
+.insightCard h2 {
+  margin: 2.5rem 0 0.75rem;
+  color: var(--nil-navy-950);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 2rem;
+  font-weight: 400;
+}
+.insightCard p:not(.eyebrow) {
+  color: var(--nil-text-secondary);
+  line-height: 1.6;
+}
+.insightCard small {
+  display: block;
+  margin-top: 1rem;
+  color: var(--nil-blue-700);
+}
+.emptyState {
+  display: grid;
+  min-height: 24rem;
+  padding: clamp(2rem, 5vw, 5rem);
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2rem;
+}
+.emptyState h2 {
+  margin: 0.7rem 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2rem, 4vw, 3.5rem);
+  font-weight: 400;
+}
+.emptyState p:not(.eyebrow) {
+  max-width: 40rem;
+  color: var(--nil-text-secondary);
+  line-height: 1.65;
+}
+@media (max-width: 940px) {
+  .main {
+    margin-left: 0;
+    padding-top: 1rem;
+  }
+  .secondaryGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .secondaryGrid > *:first-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 700px) {
+  .main {
+    padding: 1rem;
+  }
+  .intro {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .intro h1 {
+    font-size: 2.7rem;
+  }
+  .primaryAction {
+    width: 100%;
+  }
+  .freshness {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .freshness a {
+    width: 100%;
+    margin-left: 1.4rem;
+  }
+  .primaryGrid,
+  .secondaryGrid {
+    grid-template-columns: 1fr;
+  }
+  .secondaryGrid > *:first-child {
+    grid-column: auto;
+  }
+  .situationCard dl {
+    grid-template-columns: 1fr;
+  }
+  .emptyState {
+    padding: 2rem;
+    grid-template-columns: 1fr;
+  }
+  .emptyState > span {
+    font-size: 4rem;
+  }
+  .emptyState > a {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .primaryAction {
+    transition: none;
+  }
+}

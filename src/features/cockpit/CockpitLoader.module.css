@@ -1,0 +1,7 @@
+.state { display:grid; min-height:100svh; place-content:center; justify-items:center; gap:1rem; color:var(--nil-navy-950); background:var(--nil-surface-page); }
+.state span { width:2rem; height:2rem; border:2px solid var(--nil-border); border-top-color:var(--nil-blue-500); border-radius:50%; animation:turn .8s linear infinite; }
+.state p { color:var(--nil-text-secondary); }
+.state a { color:var(--nil-blue-700); font-weight:750; }
+@keyframes turn { to { transform:rotate(1turn); } }
+@media(prefers-reduced-motion:reduce){.state span{animation:none;border-top-color:var(--nil-turquoise-400)}}
+@media (min-width: 941px) { .state { margin-inline-start: var(--nil-sidebar-width); } }

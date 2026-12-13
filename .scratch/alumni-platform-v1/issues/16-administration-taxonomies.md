@@ -7,21 +7,21 @@ brutes ni appliquer de changement non audité.
 **Blocked by:** 07 — Gérer les taxonomies et les valeurs « autre » ; 10 —
 Administrer les comptes et les accès.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] L’administration peut filtrer les propositions en attente par type de
+- [x] L’administration peut filtrer les propositions en attente par type de
       taxonomie.
-- [ ] Une proposition peut être rattachée à une catégorie, créer une nouvelle
+- [x] Une proposition peut être rattachée à une catégorie, créer une nouvelle
       catégorie, rester non statistique ou être rejetée.
-- [ ] Les libellés et aliases peuvent évoluer sans changer l’identifiant stable
+- [x] Les libellés et aliases peuvent évoluer sans changer l’identifiant stable
       d’une catégorie.
-- [ ] Une catégorie peut être archivée sans casser les relevés historiques qui
+- [x] Une catégorie peut être archivée sans casser les relevés historiques qui
       la référencent.
-- [ ] Une reclassification rétroactive affiche le nombre et les exemples
+- [x] Une reclassification rétroactive affiche le nombre et les exemples
       non sensibles de valeurs concernées avant confirmation.
-- [ ] La confirmation est transactionnelle et journalise ancienne catégorie,
+- [x] La confirmation est transactionnelle et journalise ancienne catégorie,
       nouvelle catégorie, acteur, date et raison.
-- [ ] Une opération d’annulation restaure la classification précédente sans
+- [x] Une opération d’annulation restaure la classification précédente sans
       supprimer le journal.
-- [ ] Les contrats administratifs respectent rôle et réauthentification et ne
+- [x] Les contrats administratifs respectent rôle et réauthentification et ne
       renvoient aucune rémunération individuelle.

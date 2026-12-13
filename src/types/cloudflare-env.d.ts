@@ -12,6 +12,7 @@ declare global {
       fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
     };
     NEXTJS_ENV: string;
+    APP_BASE_URL: string;
     FIREBASE_WEB_API_KEY: string;
     FIREBASE_PROJECT_ID: string;
     FIREBASE_CLIENT_EMAIL: string;

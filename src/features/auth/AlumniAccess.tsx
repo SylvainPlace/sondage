@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 
 import styles from "./AlumniAccess.module.css";
 
-type Mode = "login" | "activation";
+type Mode = "login" | "activation" | "recovery";
 type ActivationStep = "email" | "code" | "password" | "complete";
 
 interface ApiError {
@@ -21,6 +21,7 @@ declare global {
           sitekey: string;
           action: string;
           theme: "light";
+          size: "flexible";
           callback: (token: string) => void;
           "expired-callback": () => void;
           "error-callback": () => void;
@@ -51,7 +52,7 @@ export default function AlumniAccess() {
 
   useEffect(() => {
     if (
-      mode !== "activation" ||
+      mode === "login" ||
       activationStep !== "email" ||
       !scriptReady ||
       !window.turnstile ||
@@ -64,8 +65,9 @@ export default function AlumniAccess() {
     const turnstile = window.turnstile;
     widgetId.current = turnstile.render(turnstileContainer.current, {
       sitekey: siteKey,
-      action: "activation",
+      action: mode,
       theme: "light",
+      size: "flexible",
       callback: setTurnstileToken,
       "expired-callback": () => setTurnstileToken(""),
       "error-callback": () => setTurnstileToken(""),
@@ -78,6 +80,10 @@ export default function AlumniAccess() {
 
   function selectMode(nextMode: Mode) {
     setMode(nextMode);
+    setActivationStep("email");
+    setPassword("");
+    setCode("");
+    setActivationToken("");
     setTurnstileToken("");
     setError("");
     setMessage("");
@@ -91,19 +97,28 @@ export default function AlumniAccess() {
     });
   }
 
-  async function requestActivation(event: FormEvent<HTMLFormElement>) {
+  async function requestCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!turnstileToken) {
       setError("Validez d’abord la vérification anti-robot.");
       return;
     }
     await run(async () => {
-      const result = await api<{ message: string }>("/api/auth/activation/request", {
+      const result = await api<{ message: string }>(`/api/auth/${mode}/request`, {
         email,
         turnstileToken,
       });
       setMessage(result.message);
       setActivationStep("code");
+    });
+  }
+
+  async function recover(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await run(async () => {
+      await api("/api/auth/recovery/complete", { email, code, password });
+      selectMode("login");
+      setMessage("Mot de passe modifié. Reconnectez-vous avec votre nouveau mot de passe.");
     });
   }
 
@@ -134,6 +149,10 @@ export default function AlumniAccess() {
     try {
       await operation();
     } catch (caught) {
+      if (widgetId.current) {
+        setTurnstileToken("");
+        window.turnstile?.reset(widgetId.current);
+      }
       setError(caught instanceof Error ? caught.message : "Une erreur est survenue.");
     } finally {
       setBusy(false);
@@ -145,15 +164,16 @@ export default function AlumniAccess() {
       <Script
         src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
         strategy="afterInteractive"
-        onLoad={() => setScriptReady(true)}
+        onReady={() => setScriptReady(true)}
       />
 
       <div className={styles.tabs} role="tablist" aria-label="Accès alumni">
         <button
           type="button"
           role="tab"
-          aria-selected={mode === "login"}
-          className={mode === "login" ? styles.activeTab : ""}
+          disabled={busy}
+          aria-selected={mode !== "activation"}
+          className={mode !== "activation" ? styles.activeTab : ""}
           onClick={() => selectMode("login")}
         >
           Se connecter
@@ -161,6 +181,7 @@ export default function AlumniAccess() {
         <button
           type="button"
           role="tab"
+          disabled={busy}
           aria-selected={mode === "activation"}
           className={mode === "activation" ? styles.activeTab : ""}
           onClick={() => selectMode("activation")}
@@ -170,14 +191,23 @@ export default function AlumniAccess() {
       </div>
 
       <div className={styles.content}>
-        <p className={styles.kicker}>{mode === "login" ? "Bon retour" : "Activer mon accès"}</p>
         <h2 id="access-title">
-          {mode === "login" ? "Retrouvez votre réseau." : activationTitle(activationStep)}
+          {mode === "login"
+            ? "Connexion"
+            : mode === "recovery"
+              ? activationStep === "email"
+                ? "Mot de passe oublié"
+                : "Nouveau mot de passe"
+              : activationTitle(activationStep)}
         </h2>
         <p className={styles.hint}>
           {mode === "login"
             ? "Utilisez l’adresse et le mot de passe associés à votre compte alumni."
-            : activationHint(activationStep, email)}
+            : mode === "recovery"
+              ? activationStep === "email"
+                ? "Indiquez l’adresse e-mail de votre compte alumni."
+                : "Le code reste valable 10 minutes. Choisissez un mot de passe d’au moins 6 caractères."
+              : activationHint(activationStep, email)}
         </p>
 
         {mode === "login" && (
@@ -188,20 +218,28 @@ export default function AlumniAccess() {
               onChange={setPassword}
               autoComplete="current-password"
             />
-            <SubmitButton busy={busy}>Entrer dans mon espace</SubmitButton>
+            <SubmitButton busy={busy}>Me connecter</SubmitButton>
+            <button
+              className={styles.textButton}
+              type="button"
+              disabled={busy}
+              onClick={() => selectMode("recovery")}
+            >
+              Mot de passe oublié ?
+            </button>
           </form>
         )}
 
-        {mode === "activation" && activationStep === "email" && (
-          <form className={styles.form} onSubmit={requestActivation}>
+        {mode !== "login" && activationStep === "email" && (
+          <form className={styles.form} onSubmit={requestCode}>
             <EmailField value={email} onChange={setEmail} />
             <div ref={turnstileContainer} className={styles.turnstile} />
             <SubmitButton busy={busy}>Recevoir mon code</SubmitButton>
           </form>
         )}
 
-        {mode === "activation" && activationStep === "code" && (
-          <form className={styles.form} onSubmit={verifyCode}>
+        {mode !== "login" && activationStep === "code" && (
+          <form className={styles.form} onSubmit={mode === "recovery" ? recover : verifyCode}>
             <label>
               Code à 6 chiffres
               <input
@@ -214,13 +252,19 @@ export default function AlumniAccess() {
                 className={styles.codeInput}
               />
             </label>
-            <SubmitButton busy={busy}>Vérifier le code</SubmitButton>
+            {mode === "recovery" && (
+              <PasswordField value={password} onChange={setPassword} autoComplete="new-password" />
+            )}
+            <SubmitButton busy={busy}>
+              {mode === "recovery" ? "Modifier mon mot de passe" : "Vérifier le code"}
+            </SubmitButton>
             <button
               className={styles.textButton}
               type="button"
-              onClick={() => setActivationStep("email")}
+              disabled={busy}
+              onClick={() => selectMode(mode)}
             >
-              Recommencer avec une autre adresse
+              Demander un autre code
             </button>
           </form>
         )}
@@ -232,8 +276,26 @@ export default function AlumniAccess() {
           </form>
         )}
 
-        {message && <p className={styles.success}>{message}</p>}
-        {error && <p className={styles.error}>{error}</p>}
+        {mode === "recovery" && (
+          <button
+            className={styles.textButton}
+            type="button"
+            disabled={busy}
+            onClick={() => selectMode("login")}
+          >
+            Retour à la connexion
+          </button>
+        )}
+        {message && (
+          <p role="status" className={styles.success}>
+            {message}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className={styles.error}>
+            {error}
+          </p>
+        )}
       </div>
     </section>
   );
@@ -266,7 +328,7 @@ function PasswordField({
 }) {
   return (
     <label>
-      Mot de passe
+      {autoComplete === "new-password" ? "Nouveau mot de passe" : "Mot de passe"}
       <input
         type="password"
         value={value}
@@ -290,9 +352,9 @@ function SubmitButton({ busy, children }: { busy: boolean; children: React.React
 
 function activationTitle(step: ActivationStep): string {
   if (step === "code") return "Consultez votre boîte mail.";
-  if (step === "password") return "Sécurisez votre compte.";
-  if (step === "complete") return "Votre accès est ouvert.";
-  return "Rejoignez l’espace alumni.";
+  if (step === "password") return "Choisir un mot de passe";
+  if (step === "complete") return "Compte activé";
+  return "Activer mon compte";
 }
 
 function activationHint(step: ActivationStep, email: string): string {

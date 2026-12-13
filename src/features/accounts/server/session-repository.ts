@@ -110,7 +110,7 @@ export class SessionRepository implements SessionStore, SessionAuthenticationSto
         WHERE session.token_hash = ?
           AND session.revoked_at IS NULL
           AND session.expires_at > ?
-          AND account.status = 'active'
+          AND account.status IN ('active', 'deletion_pending')
           AND account.email_normalized IS NOT NULL
           AND account.firebase_uid IS NOT NULL
         LIMIT 1`,
