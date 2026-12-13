@@ -32,6 +32,16 @@ describe("TurnstileProvider", () => {
 });
 
 describe("ResendEmailProvider", () => {
+  it("uses the global receiver required by the Workers runtime", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: "qa" }));
+    await new ResendEmailProvider("test", "test@example.org", fetcher).send({
+      to: "recipient@example.org",
+      template: "alumni-invitation",
+      variables: { activationUrl: "https://example.org/" },
+      idempotencyKey: "test-invitation",
+    });
+    expect(fetcher.mock.contexts[0]).toBe(globalThis);
+  });
   it("renders and sends an activation code email", async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: "email_123" }));
     const provider = new ResendEmailProvider(

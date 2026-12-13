@@ -29,7 +29,8 @@ export class TurnstileProvider implements HumanVerificationProvider {
     });
     if (input.remoteIp) body.set("remoteip", input.remoteIp);
 
-    const response = await this.fetcher(
+    const response = await this.fetcher.call(
+      globalThis,
       "https://challenges.cloudflare.com/turnstile/v0/siteverify",
       {
         method: "POST",
@@ -90,7 +91,7 @@ export class ResendEmailProvider implements EmailProvider {
     const text = campaign
       ? `${message.template === "profile-reminder" ? "Actualisez ou confirmez votre situation professionnelle" : "Votre espace alumni NIL vous attend"} : ${message.variables.activationUrl ?? message.variables.dashboardUrl ?? ""}`
       : `Votre code est ${message.variables.code ?? ""}. Il expire dans ${message.variables.expiresInMinutes ?? "10"} minutes.`;
-    const response = await this.fetcher("https://api.resend.com/emails", {
+    const response = await this.fetcher.call(globalThis, "https://api.resend.com/emails", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
@@ -163,7 +164,8 @@ export class FirebaseIdentityProvider implements IdentityProvider {
     const accessToken = this.adminAccessTokenFactory
       ? await this.adminAccessTokenFactory()
       : await createGoogleAccessToken(this.adminCredentials, this.fetcher);
-    const response = await this.fetcher(
+    const response = await this.fetcher.call(
+      globalThis,
       `${FIREBASE_API}/projects/${encodeURIComponent(this.adminCredentials.projectId)}/accounts:update`,
       {
         method: "POST",
@@ -182,7 +184,8 @@ export class FirebaseIdentityProvider implements IdentityProvider {
     const accessToken = this.adminAccessTokenFactory
       ? await this.adminAccessTokenFactory()
       : await createGoogleAccessToken(this.adminCredentials, this.fetcher);
-    const response = await this.fetcher(
+    const response = await this.fetcher.call(
+      globalThis,
       `${FIREBASE_API}/projects/${encodeURIComponent(this.adminCredentials.projectId)}/accounts:update`,
       {
         method: "POST",
@@ -201,7 +204,8 @@ export class FirebaseIdentityProvider implements IdentityProvider {
     const accessToken = this.adminAccessTokenFactory
       ? await this.adminAccessTokenFactory()
       : await createGoogleAccessToken(this.adminCredentials, this.fetcher);
-    const response = await this.fetcher(
+    const response = await this.fetcher.call(
+      globalThis,
       `${FIREBASE_API}/projects/${encodeURIComponent(this.adminCredentials.projectId)}/accounts:delete`,
       {
         method: "POST",
@@ -230,11 +234,15 @@ export class FirebaseIdentityProvider implements IdentityProvider {
   }
 
   private async firebaseRequest(operation: string, body: object): Promise<Response> {
-    const response = await this.fetcher(`${FIREBASE_API}/${operation}?key=${this.apiKey}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    const response = await this.fetcher.call(
+      globalThis,
+      `${FIREBASE_API}/${operation}?key=${this.apiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    );
     if (response.ok) return response;
 
     const result = (await response.json().catch(() => ({}))) as {
