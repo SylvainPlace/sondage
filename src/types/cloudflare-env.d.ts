@@ -13,7 +13,9 @@ declare global {
     };
     NEXTJS_ENV: string;
     APP_BASE_URL: string;
-    BETA_MODE?: "isolated";
+    BETA_MODE?: "isolated" | "preproduction";
+    PREPROD_ACCOUNT?: string;
+    PREPROD_INBOX?: string;
     BETA_ACCOUNTS?: string;
     FIREBASE_WEB_API_KEY: string;
     FIREBASE_PROJECT_ID: string;

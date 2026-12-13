@@ -1,16 +1,25 @@
 # Bascule V1
 
-## Bêta isolée du bureau
+## Préproduction du bureau
 
 La branche `rework` utilise le Worker `sondage-beta` et la D1 `alumni_beta`.
-Ce mode de démonstration utilise des comptes individuels de test et des données
-fictives. Les mots de passe de test sont aléatoires et indépendants de Firebase.
+La préproduction conserve les comptes du bureau et l’historique anonymisé.
+Les mots de passe du bureau restent indépendants de Firebase.
 Seuls les condensats associés aux identifiants sont conservés dans le secret
 `BETA_ACCOUNTS`. Conserver aussi le secret `SESSION_TOKEN_PEPPER` propre à la bêta.
-Ne pas charger les clés de production dans cet environnement.
+Le mode `preproduction` réserve Firebase à l’alias de recette `PREPROD_ACCOUNT`.
+Resend accepte uniquement les messages destinés à cet alias et les achemine à
+`PREPROD_INBOX`. Aucun autre destinataire ne doit être utilisé pour les essais.
+Le changement d’adresse et le traitement définitif des suppressions sont
+bloqués pour protéger les comptes du projet Firebase partagé.
+Le cron s’exécute toutes les cinq minutes. Laisser les campagnes en pause
+en dehors de la recette. Le Worker requiert aussi les secrets Firebase Admin,
+la clé Web Firebase, les secrets Resend, `AUTH_TOKEN_PEPPER` et le secret du
+widget Turnstile dédié à sondage-beta.sy-vain001.workers.dev.
 
 Pour mettre à jour cette bêta depuis une copie propre sans fichiers `.env`,
-sélectionner le compte Cloudflare dans `CLOUDFLARE_ACCOUNT_ID`, puis exécuter
+sélectionner le compte Cloudflare dans `CLOUDFLARE_ACCOUNT_ID`, renseigner
+`NEXT_PUBLIC_TURNSTILE_SITE_KEY` avec la clé publique du widget dédié puis exécuter
 chaque étape après avoir vérifié la réussite de la précédente.
 
 ```powershell
@@ -21,10 +30,8 @@ npx wrangler deploy --env staging --config .wrangler-staging.local.json --keep-v
 
 Le script résout l’identifiant de la base depuis Cloudflare. Le fichier généré
 reste hors Git. Refaire un build distinct pour la production.
-La bêta désactive les e-mails, l’activation, la récupération, les changements
-d’adresse, le traitement définitif des suppressions et le cron. Pour la recette
-complète ci-dessous, prévoir un autre environnement avec ses propres services
-externes et retirer le mode de démonstration dans cet environnement uniquement.
+Tester les changements d’adresse et suppressions définitives dans une base
+jetable avec des identités dédiées. Ne jamais réutiliser les comptes du bureau.
 
 ## Recette complète
 

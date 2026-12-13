@@ -5,16 +5,34 @@ import openNextWorker from "./.open-next/worker.js";
 
 import { runEmailScheduler } from "./src/features/emails/server/email-scheduler";
 import { ResendEmailProvider } from "./src/lib/services/cloud-providers";
+import { preproductionEmail } from "./src/lib/services/preproduction";
 
 export default {
   async fetch(request, env, ctx) {
+    if (
+      env.BETA_MODE === "preproduction" &&
+      /^\/api\/admin\/(accounts\/[^/]+\/email-change|deletion-requests\/[^/]+\/process)/.test(
+        new URL(request.url).pathname,
+      )
+    ) {
+      return Response.json({ error: { code: "disabled_in_preproduction" } }, { status: 403 });
+    }
     if (env.BETA_MODE === "isolated") {
       const path = new URL(request.url).pathname;
-      if (/^\/api\/(auth\/(activation|recovery)|admin\/(emails\/|accounts\/[^/]+\/email-change|deletion-requests\/[^/]+\/process))/.test(path)) {
-        return Response.json({error:{code:"disabled_in_beta",message:"Cette opération est désactivée en bêta."}},{status:403});
+      if (
+        /^\/api\/(auth\/(activation|recovery)|admin\/(emails\/|accounts\/[^/]+\/email-change|deletion-requests\/[^/]+\/process))/.test(
+          path,
+        )
+      ) {
+        return Response.json(
+          {
+            error: { code: "disabled_in_beta", message: "Cette opération est désactivée en bêta." },
+          },
+          { status: 403 },
+        );
       }
     }
-    return openNextWorker.fetch(request,env,ctx);
+    return openNextWorker.fetch(request, env, ctx);
   },
 
   async scheduled(_controller: ScheduledController, env: CloudflareEnv) {
@@ -23,9 +41,13 @@ export default {
     await env.DB.prepare("DELETE FROM auth_rate_limit WHERE window_started_at < ?")
       .bind(rateLimitRetentionStart)
       .run();
+    const email = new ResendEmailProvider(env.RESEND_API_KEY, env.RESEND_FROM_EMAIL);
     const report = await runEmailScheduler({
       db: env.DB,
-      email: new ResendEmailProvider(env.RESEND_API_KEY, env.RESEND_FROM_EMAIL),
+      email:
+        env.BETA_MODE === "preproduction"
+          ? preproductionEmail(email, env.PREPROD_ACCOUNT, env.PREPROD_INBOX)
+          : email,
       now: new Date(),
       batchSize: 20,
       appBaseUrl: env.APP_BASE_URL,

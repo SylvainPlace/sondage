@@ -105,7 +105,10 @@ export default function StatisticsExplorer({
     ...initialFilters,
   });
   const [period, setPeriod] = useState<Period>(
-    process.env.NEXT_PUBLIC_ISOLATED_BETA === "true" ? "historical" : "current_and_historical",
+    process.env.NEXT_PUBLIC_ISOLATED_BETA === "true" ||
+      process.env.NEXT_PUBLIC_PREPRODUCTION === "true"
+      ? "historical"
+      : "current_and_historical",
   );
   const [activeTab, setActiveTab] = useState<TabKey>("compensation");
   const [result, setResult] = useState<StatisticsResult | null>(null);

@@ -9,9 +9,9 @@
       "vars": {
         "NEXTJS_ENV": "production",
         "APP_BASE_URL": "https://sondage-beta.sy-vain001.workers.dev",
-        "BETA_MODE": "isolated"
+        "BETA_MODE": "preproduction"
       },
-      "triggers": { "crons": [] },
+      "triggers": { "crons": ["*/5 * * * *"] },
       "images": { "binding": "IMAGES" },
       "d1_databases": [
         {
