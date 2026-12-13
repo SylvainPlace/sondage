@@ -7,9 +7,18 @@ import { runEmailScheduler } from "./src/features/emails/server/email-scheduler"
 import { ResendEmailProvider } from "./src/lib/services/cloud-providers";
 
 export default {
-  fetch: openNextWorker.fetch,
+  async fetch(request, env, ctx) {
+    if (env.BETA_MODE === "isolated") {
+      const path = new URL(request.url).pathname;
+      if (/^\/api\/(auth\/(activation|recovery)|admin\/(emails\/|accounts\/[^/]+\/email-change|deletion-requests\/[^/]+\/process))/.test(path)) {
+        return Response.json({error:{code:"disabled_in_beta",message:"Cette opération est désactivée en bêta."}},{status:403});
+      }
+    }
+    return openNextWorker.fetch(request,env,ctx);
+  },
 
   async scheduled(_controller: ScheduledController, env: CloudflareEnv) {
+    if (env.BETA_MODE === "isolated") return;
     const rateLimitRetentionStart = new Date(Date.now() - 2 * 24 * 60 * 60 * 1_000).toISOString();
     await env.DB.prepare("DELETE FROM auth_rate_limit WHERE window_started_at < ?")
       .bind(rateLimitRetentionStart)

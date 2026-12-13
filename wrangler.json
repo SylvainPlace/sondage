@@ -1,6 +1,27 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "sondage",
+  "env": {
+    "staging": {
+      "name": "sondage-beta",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": {
+        "NEXTJS_ENV": "production",
+        "APP_BASE_URL": "https://sondage-beta.sy-vain001.workers.dev",
+        "BETA_MODE": "isolated"
+      },
+      "triggers": { "crons": [] },
+      "images": { "binding": "IMAGES" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "alumni_beta",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  },
   "main": "custom-worker.ts",
   "compatibility_date": "2026-09-19",
   "compatibility_flags": ["nodejs_compat"],

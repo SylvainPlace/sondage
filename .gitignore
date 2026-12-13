@@ -49,6 +49,7 @@ next-env.d.ts
 # cloudflare / opennext
 .open-next
 .wrangler
+.wrangler-staging.local.json
 worker-configuration.d.ts
 /backups/
 

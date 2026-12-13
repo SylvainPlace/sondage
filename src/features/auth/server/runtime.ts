@@ -1,13 +1,39 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
+import { normalizeEmail } from "@/features/accounts/server/account";
+import { hashOpaqueToken } from "@/lib/security/opaque-token";
 import {
   FirebaseIdentityProvider,
   ResendEmailProvider,
   TurnstileProvider,
 } from "@/lib/services/cloud-providers";
 
+// Staging uses independent, high-entropy test credentials. No Firebase access.
+export async function getLoginRuntime() {
+  const { env } = await getCloudflareContext({ async: true });
+  if (env.BETA_MODE !== "isolated") return getAuthRuntime();
+  const sessionPepper = runtimeSecret(env.SESSION_TOKEN_PEPPER, "SESSION_TOKEN_PEPPER");
+  const accounts: Record<string, { uid: string; digest: string }> = JSON.parse(
+    env.BETA_ACCOUNTS ?? "{}",
+  );
+  return {
+    db: env.DB,
+    sessionPepper,
+    identity: {
+      async authenticateWithPassword(input: { emailNormalized: string; password: string }) {
+        const emailNormalized = normalizeEmail(input.emailNormalized);
+        const account = accounts[emailNormalized];
+        const digest = await hashOpaqueToken(emailNormalized + ":" + input.password, sessionPepper);
+        if (!account?.uid || digest !== account.digest) throw new Error("Invalid beta credentials");
+        return { uid: account.uid, emailNormalized, authenticatedAt: new Date() };
+      },
+    },
+  };
+}
+
 export async function getAuthRuntime() {
   const { env } = await getCloudflareContext({ async: true });
+  if (env.BETA_MODE === "isolated") throw new Error("External accounts disabled in beta");
   const firebaseAdmin = optionalFirebaseAdmin(env);
   return {
     db: env.DB,

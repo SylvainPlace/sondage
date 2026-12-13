@@ -1,9 +1,9 @@
 import { enforceAuthRateLimit } from "@/lib/security/auth-rate-limit";
 import { createReauthenticationHandler } from "@/features/auth/server/reauthentication-http";
-import { getAuthRuntime } from "@/features/auth/server/runtime";
+import { getLoginRuntime } from "@/features/auth/server/runtime";
 
 async function handle(request: Request): Promise<Response> {
-  const runtime = await getAuthRuntime();
+  const runtime = await getLoginRuntime();
   if (request.method === "POST") {
     const limited = await enforceAuthRateLimit(request, {
       db: runtime.db,

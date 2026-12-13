@@ -1,5 +1,33 @@
 # Bascule V1
 
+## Bêta isolée du bureau
+
+La branche `rework` utilise le Worker `sondage-beta` et la D1 `alumni_beta`.
+Ce mode de démonstration utilise des comptes individuels de test et des données
+fictives. Les mots de passe de test sont aléatoires et indépendants de Firebase.
+Seuls les condensats associés aux identifiants sont conservés dans le secret
+`BETA_ACCOUNTS`. Conserver aussi le secret `SESSION_TOKEN_PEPPER` propre à la bêta.
+Ne pas charger les clés de production dans cet environnement.
+
+Pour mettre à jour cette bêta depuis une copie propre sans fichiers `.env`,
+sélectionner le compte Cloudflare dans `CLOUDFLARE_ACCOUNT_ID`, puis exécuter
+chaque étape après avoir vérifié la réussite de la précédente.
+
+```powershell
+pwsh -File scripts/build-beta.ps1
+npx wrangler d1 migrations apply DB --remote --env staging --config .wrangler-staging.local.json
+npx wrangler deploy --env staging --config .wrangler-staging.local.json --keep-vars
+```
+
+Le script résout l’identifiant de la base depuis Cloudflare. Le fichier généré
+reste hors Git. Refaire un build distinct pour la production.
+La bêta désactive les e-mails, l’activation, la récupération, les changements
+d’adresse, le traitement définitif des suppressions et le cron. Pour la recette
+complète ci-dessous, prévoir un autre environnement avec ses propres services
+externes et retirer le mode de démonstration dans cet environnement uniquement.
+
+## Recette complète
+
 Ce document est la procédure opératoire du ticket 19. La production reste
 inchangée tant que toutes les cases de la recette ne sont pas approuvées.
 

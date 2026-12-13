@@ -34,6 +34,7 @@ declare global {
 }
 
 const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "0x4AAAAAAE8u33ydjKJIymgp";
+const beta = process.env.NEXT_PUBLIC_ISOLATED_BETA === "true";
 
 export default function AlumniAccess() {
   const [mode, setMode] = useState<Mode>("login");
@@ -161,34 +162,38 @@ export default function AlumniAccess() {
 
   return (
     <section className={styles.card} aria-labelledby="access-title">
-      <Script
-        src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-        strategy="afterInteractive"
-        onReady={() => setScriptReady(true)}
-      />
+      {!beta && (
+        <>
+          <Script
+            src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+            strategy="afterInteractive"
+            onReady={() => setScriptReady(true)}
+          />
 
-      <div className={styles.tabs} role="tablist" aria-label="Accès alumni">
-        <button
-          type="button"
-          role="tab"
-          disabled={busy}
-          aria-selected={mode !== "activation"}
-          className={mode !== "activation" ? styles.activeTab : ""}
-          onClick={() => selectMode("login")}
-        >
-          Se connecter
-        </button>
-        <button
-          type="button"
-          role="tab"
-          disabled={busy}
-          aria-selected={mode === "activation"}
-          className={mode === "activation" ? styles.activeTab : ""}
-          onClick={() => selectMode("activation")}
-        >
-          Première visite
-        </button>
-      </div>
+          <div className={styles.tabs} role="tablist" aria-label="Accès alumni">
+            <button
+              type="button"
+              role="tab"
+              disabled={busy}
+              aria-selected={mode !== "activation"}
+              className={mode !== "activation" ? styles.activeTab : ""}
+              onClick={() => selectMode("login")}
+            >
+              Se connecter
+            </button>
+            <button
+              type="button"
+              role="tab"
+              disabled={busy}
+              aria-selected={mode === "activation"}
+              className={mode === "activation" ? styles.activeTab : ""}
+              onClick={() => selectMode("activation")}
+            >
+              Première visite
+            </button>
+          </div>
+        </>
+      )}
 
       <div className={styles.content}>
         <h2 id="access-title">
@@ -202,7 +207,9 @@ export default function AlumniAccess() {
         </h2>
         <p className={styles.hint}>
           {mode === "login"
-            ? "Utilisez l’adresse et le mot de passe associés à votre compte alumni."
+            ? beta
+              ? "Bêta du bureau · Utilisez les identifiants de test fournis. Saisissez uniquement des données fictives. Les e-mails sont désactivés."
+              : "Utilisez l’adresse et le mot de passe associés à votre compte alumni."
             : mode === "recovery"
               ? activationStep === "email"
                 ? "Indiquez l’adresse e-mail de votre compte alumni."
@@ -219,14 +226,16 @@ export default function AlumniAccess() {
               autoComplete="current-password"
             />
             <SubmitButton busy={busy}>Me connecter</SubmitButton>
-            <button
-              className={styles.textButton}
-              type="button"
-              disabled={busy}
-              onClick={() => selectMode("recovery")}
-            >
-              Mot de passe oublié ?
-            </button>
+            {!beta && (
+              <button
+                className={styles.textButton}
+                type="button"
+                disabled={busy}
+                onClick={() => selectMode("recovery")}
+              >
+                Mot de passe oublié ?
+              </button>
+            )}
           </form>
         )}
 

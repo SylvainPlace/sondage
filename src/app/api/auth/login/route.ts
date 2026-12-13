@@ -1,9 +1,9 @@
 import { createLoginHandler } from "@/features/auth/server/login-http";
-import { getAuthRuntime } from "@/features/auth/server/runtime";
+import { getLoginRuntime } from "@/features/auth/server/runtime";
 import { enforceAuthRateLimit } from "@/lib/security/auth-rate-limit";
 
 export async function POST(request: Request): Promise<Response> {
-  const runtime = await getAuthRuntime();
+  const runtime = await getLoginRuntime();
   const limited = await enforceAuthRateLimit(request, {
     db: runtime.db,
     pepper: runtime.sessionPepper,
