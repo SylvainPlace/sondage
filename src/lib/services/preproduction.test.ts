@@ -1,43 +1,62 @@
+// @vitest-environment node
 import { expect, it, vi } from "vitest";
+import { createD1TestDatabase } from "@/test/d1";
+import { preproductionIdentity } from "./preproduction";
 
-import { preproductionEmail, preproductionIdentity } from "./preproduction";
-import type { IdentityProvider } from "./external-services";
-
-it("only sends the test alias's messages to the designated inbox", async () => {
-  const send = vi.fn().mockResolvedValue({ messageId: "test" });
-  const provider = preproductionEmail({ send }, "test@example.org", "inbox@example.org");
-  const message = {
-    to: "test@example.org",
-    template: "activation-code",
-    variables: {},
-    idempotencyKey: "test",
-  };
-  await provider.send(message);
-  expect(send).toHaveBeenCalledWith({ ...message, to: "inbox@example.org" });
-  await expect(provider.send({ ...message, to: "other@example.org" })).rejects.toThrow();
-  await expect(preproductionEmail({ send }).send(message)).rejects.toThrow();
-  expect(send).toHaveBeenCalledTimes(1);
-});
-
-it("never changes a bureau identity through the Firebase test adapter", async () => {
-  const external = vi.fn();
-  const firebase: IdentityProvider = {
-    activateWithPassword: external,
-    authenticateWithPassword: external,
-    verifyIdToken: external,
-    resetPassword: external,
-    updateEmail: external,
-    deleteAccount: external,
-  };
-  const first = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ found: 1 });
-  const db = { prepare: () => ({ bind: () => ({ first }) }) } as unknown as CloudflareEnv["DB"];
-  const identity = preproductionIdentity(firebase, db, "test@example.org");
-  const input = { emailNormalized: "bureau@example.org", password: "unused" };
-  await expect(identity.activateWithPassword(input)).rejects.toThrow();
-  await expect(identity.authenticateWithPassword(input)).rejects.toThrow();
-  await expect(identity.resetPassword({ uid: "bureau", password: "unused" })).rejects.toThrow();
-  await expect(identity.deleteAccount?.("bureau")).rejects.toThrow();
-  expect(external).not.toHaveBeenCalled();
-  await identity.resetPassword({ uid: "test", password: "unused" });
-  expect(external).toHaveBeenCalledOnce();
+it("requires activation and keeps each invited address separate from production", async () => {
+  const { db, dispose } = await createD1TestDatabase();
+  try {
+    const emailNormalized = "bureau+test@example.org";
+    await db
+      .prepare("INSERT INTO account(id,email_normalized) VALUES ('member',?)")
+      .bind(emailNormalized)
+      .run();
+    const signIn = vi.fn(async ({ emailNormalized }: { emailNormalized: string }) => ({
+      emailNormalized,
+      uid: "unique",
+      authenticatedAt: new Date(),
+    }));
+    const resetPassword = vi.fn();
+    const disabled = vi.fn();
+    const identity = preproductionIdentity(
+      {
+        activateWithPassword: signIn,
+        authenticateWithPassword: signIn,
+        resetPassword,
+        deleteAccount: disabled,
+        updateEmail: disabled,
+        verifyIdToken: disabled,
+      },
+      db,
+      "secret",
+      "test@example.org",
+    );
+    const input = { emailNormalized, password: "test-only" };
+    await expect(identity.authenticateWithPassword(input)).rejects.toThrow();
+    await expect(
+      identity.activateWithPassword({ ...input, emailNormalized: "other@example.org" }),
+    ).rejects.toThrow();
+    expect(signIn).not.toHaveBeenCalled();
+    const result = await identity.activateWithPassword(input);
+    expect(result).toMatchObject({ emailNormalized, uid: "preprod:unique" });
+    expect(signIn.mock.calls[0]?.[0].emailNormalized).toMatch(
+      /^[a-f0-9]{64}@auth\.nil\.sylvain\.place$/,
+    );
+    await db
+      .prepare("UPDATE account SET status='active',firebase_uid=? WHERE id='member'")
+      .bind(result.uid)
+      .run();
+    await expect(identity.authenticateWithPassword(input)).resolves.toMatchObject({
+      uid: result.uid,
+      emailNormalized,
+    });
+    expect(signIn.mock.calls[1]).toEqual(signIn.mock.calls[0]);
+    await expect(identity.resetPassword({ uid: "unique", password: "new" })).rejects.toThrow();
+    await identity.resetPassword({ uid: result.uid, password: "new" });
+    expect(resetPassword).toHaveBeenCalledExactlyOnceWith({ uid: "unique", password: "new" });
+    await expect(identity.deleteAccount?.(result.uid)).rejects.toThrow();
+    expect(disabled).not.toHaveBeenCalled();
+  } finally {
+    await dispose();
+  }
 });

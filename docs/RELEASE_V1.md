@@ -4,12 +4,13 @@
 
 La branche `rework` utilise le Worker `sondage-beta` et la D1 `alumni_beta`.
 La préproduction conserve les comptes du bureau et l’historique anonymisé.
-Les mots de passe du bureau restent indépendants de Firebase.
-Seuls les condensats associés aux identifiants sont conservés dans le secret
-`BETA_ACCOUNTS`. Conserver aussi le secret `SESSION_TOKEN_PEPPER` propre à la bêta.
-Le mode `preproduction` réserve Firebase à l’alias de recette `PREPROD_ACCOUNT`.
-Resend accepte uniquement les messages destinés à cet alias et les achemine à
-`PREPROD_INBOX`. Aucun autre destinataire ne doit être utilisé pour les essais.
+Les membres du bureau suivent le même parcours d’activation que les autres alumni.
+Ajouter les adresses dans /admin/comptes, puis programmer les invitations dans
+/admin/emails. Resend délivre les messages à chaque adresse autorisée.
+Seul l’administrateur provisoire utilise encore le secret BETA_ACCOUNTS.
+Conserver SESSION_TOKEN_PEPPER et AUTH_TOKEN_PEPPER propres à la bêta.
+Firebase utilise un alias dérivé du compte de préproduction pour isoler les
+mots de passe. PREPROD_ACCOUNT désigne le compte de recette initial.
 Le changement d’adresse et le traitement définitif des suppressions sont
 bloqués pour protéger les comptes du projet Firebase partagé.
 Le cron s’exécute toutes les cinq minutes. Laisser les campagnes en pause

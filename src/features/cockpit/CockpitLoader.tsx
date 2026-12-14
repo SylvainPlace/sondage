@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-import AlumniSidebar from "@/components/navigation/AlumniSidebar";
 import PublicHome from "@/features/home/PublicHome";
 
 import AlumniCockpit, { type CockpitData } from "./AlumniCockpit";
@@ -36,21 +35,18 @@ export default function CockpitLoader() {
   if (publicFallback) return <PublicHome />;
   if (data) return <AlumniCockpit data={data} />;
   return (
-    <>
-      <AlumniSidebar active="cockpit" />
-      <main className={styles.state} aria-live="polite">
-        {error ? (
-          <>
-            <strong>Le cockpit n’est pas disponible pour le moment.</strong>
-            <a href="/">Réessayer</a>
-          </>
-        ) : (
-          <>
-            <span aria-hidden="true" />
-            <p>Chargement du cockpit…</p>
-          </>
-        )}
-      </main>
-    </>
+    <main className={styles.state} aria-live="polite">
+      {error ? (
+        <>
+          <strong>Le cockpit n’est pas disponible pour le moment.</strong>
+          <a href="/">Réessayer</a>
+        </>
+      ) : (
+        <>
+          <span aria-hidden="true" />
+          <p>Chargement du cockpit…</p>
+        </>
+      )}
+    </main>
   );
 }

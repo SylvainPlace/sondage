@@ -199,8 +199,8 @@ export default function AdminAccounts() {
         <form className={styles.importPanel} onSubmit={importWhitelist}>
           <h2>Autoriser des adresses e-mail</h2>
           <p>
-            Une adresse par ligne. Les doublons et variantes de casse sont absorbés sans recréer de
-            compte.
+            Séparez les adresses par une virgule, un point-virgule ou un retour à la ligne. L’ajout
+            n’envoie aucun e-mail.
           </p>
           <label>
             Adresses email
@@ -217,6 +217,7 @@ export default function AdminAccounts() {
           {report && (
             <div className={styles.report} aria-live="polite">
               <strong>{report.created} nouveau(x)</strong>
+              {report.created > 0 && <a href="/admin/emails">Programmer les invitations</a>}
               <span>{report.unchanged} inchangé(s)</span>
               <span>{report.invalid} anomalie(s)</span>
             </div>

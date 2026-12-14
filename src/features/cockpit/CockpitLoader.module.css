@@ -4,4 +4,3 @@
 .state a { color:var(--nil-blue-700); font-weight:750; }
 @keyframes turn { to { transform:rotate(1turn); } }
 @media(prefers-reduced-motion:reduce){.state span{animation:none;border-top-color:var(--nil-turquoise-400)}}
-@media (min-width: 941px) { .state { margin-inline-start: var(--nil-sidebar-width); } }

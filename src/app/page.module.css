@@ -1,8 +1,8 @@
 .home {
   min-height: 100svh;
-  margin-inline-start: var(--nil-sidebar-width);
+  justify-content: center;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(18rem, 27rem);
+  grid-template-columns: minmax(0, 36rem) minmax(18rem, 27rem);
   align-content: center;
   align-items: start;
   gap: clamp(2rem, 5vw, 5rem);
@@ -10,11 +10,11 @@
   background: var(--nil-surface-page);
 }
 .home h1 {
+  margin-top: 1rem;
   max-width: 13ch;
   font: 400 clamp(2.75rem, 5vw, 5rem)/1.03 Georgia, serif;
   letter-spacing: -.035em;
   color: var(--nil-navy-950);
 }
 .home header p { max-width: 44ch; margin-top: 1.25rem; color: var(--nil-text-secondary); line-height: 1.6; }
-@media (max-width: 940px) { .home { margin-inline-start: 0; } }
 @media (max-width: 700px) { .home { grid-template-columns: minmax(0, 1fr); align-content: start; padding: 2rem 1rem; } }

@@ -2,14 +2,14 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 import { normalizeEmail } from "@/features/accounts/server/account";
 import { hashOpaqueToken } from "@/lib/security/opaque-token";
-import { preproductionEmail, preproductionIdentity } from "@/lib/services/preproduction";
+import { preproductionIdentity } from "@/lib/services/preproduction";
 import {
   FirebaseIdentityProvider,
   ResendEmailProvider,
   TurnstileProvider,
 } from "@/lib/services/cloud-providers";
 
-// Preserve the bureau's existing credentials alongside the Firebase test account.
+// Only the temporary administrator keeps a local login in preproduction.
 export async function getLoginRuntime() {
   const { env } = await getCloudflareContext({ async: true });
   if (!env.BETA_MODE) return getAuthRuntime();
@@ -23,10 +23,18 @@ export async function getLoginRuntime() {
     identity: {
       async authenticateWithPassword(input: { emailNormalized: string; password: string }) {
         const emailNormalized = normalizeEmail(input.emailNormalized);
-        if (env.BETA_MODE === "preproduction" && emailNormalized === env.PREPROD_ACCOUNT) {
+        const account = accounts[emailNormalized];
+        if (
+          env.BETA_MODE === "preproduction" &&
+          (!account?.uid ||
+            !(await env.DB.prepare(
+              "SELECT 1 FROM account WHERE email_normalized=? AND firebase_uid=? AND role='admin' AND status='active'",
+            )
+              .bind(emailNormalized, account.uid)
+              .first()))
+        ) {
           return (await getAuthRuntime()).identity.authenticateWithPassword(input);
         }
-        const account = accounts[emailNormalized];
         const digest = await hashOpaqueToken(emailNormalized + ":" + input.password, sessionPepper);
         if (!account?.uid || digest !== account.digest) throw new Error("Invalid beta credentials");
         return { uid: account.uid, emailNormalized, authenticatedAt: new Date() };
@@ -51,8 +59,15 @@ export async function getAuthRuntime() {
   const preprod = env.BETA_MODE === "preproduction";
   return {
     db: env.DB,
-    identity: preprod ? preproductionIdentity(identity, env.DB, env.PREPROD_ACCOUNT) : identity,
-    email: preprod ? preproductionEmail(email, env.PREPROD_ACCOUNT, env.PREPROD_INBOX) : email,
+    identity: preprod
+      ? preproductionIdentity(
+          identity,
+          env.DB,
+          runtimeSecret(env.AUTH_TOKEN_PEPPER, "AUTH_TOKEN_PEPPER"),
+          env.PREPROD_ACCOUNT,
+        )
+      : identity,
+    email,
     humanVerification: new TurnstileProvider(
       runtimeSecret(env.TURNSTILE_SECRET, "TURNSTILE_SECRET", "local-disabled"),
     ),

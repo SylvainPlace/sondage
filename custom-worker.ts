@@ -5,7 +5,6 @@ import openNextWorker from "./.open-next/worker.js";
 
 import { runEmailScheduler } from "./src/features/emails/server/email-scheduler";
 import { ResendEmailProvider } from "./src/lib/services/cloud-providers";
-import { preproductionEmail } from "./src/lib/services/preproduction";
 
 export default {
   async fetch(request, env, ctx) {
@@ -44,10 +43,7 @@ export default {
     const email = new ResendEmailProvider(env.RESEND_API_KEY, env.RESEND_FROM_EMAIL);
     const report = await runEmailScheduler({
       db: env.DB,
-      email:
-        env.BETA_MODE === "preproduction"
-          ? preproductionEmail(email, env.PREPROD_ACCOUNT, env.PREPROD_INBOX)
-          : email,
+      email,
       now: new Date(),
       batchSize: 20,
       appBaseUrl: env.APP_BASE_URL,

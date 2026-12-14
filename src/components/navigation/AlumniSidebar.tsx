@@ -1,3 +1,6 @@
+"use client";
+import { useContext } from "react";
+import { SessionConfirmed } from "@/features/auth/SessionMonitor";
 import { NilLogo } from "@/components/ui/NilLogo";
 
 import LogoutButton from "./LogoutButton";
@@ -6,7 +9,6 @@ import styles from "./AlumniSidebar.module.css";
 export type AlumniSection = "cockpit" | "profile" | "explorer" | "ideas";
 
 interface AlumniSidebarProps {
-  publicPage?: boolean;
   active?: AlumniSection;
   children?: React.ReactNode;
 }
@@ -18,7 +20,8 @@ const links: Array<{ key: AlumniSection; href: string; label: string }> = [
   { key: "ideas", href: "/idees", label: "Idées" },
 ];
 
-export default function AlumniSidebar({ active, children, publicPage }: AlumniSidebarProps) {
+export default function AlumniSidebar({ active, children }: AlumniSidebarProps) {
+  if (!useContext(SessionConfirmed)) return null;
   return (
     <aside className={styles.sidebar}>
       <a className={styles.logoLink} href="/" aria-label="Retour au cockpit">
@@ -36,7 +39,7 @@ export default function AlumniSidebar({ active, children, publicPage }: AlumniSi
         ))}
       </nav>
       {children}
-      {!publicPage && <LogoutButton />}
+      <LogoutButton />
     </aside>
   );
 }

@@ -1,9 +1,14 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { createContext, useEffect, useState, type ReactNode } from "react";
 
-export default function SessionMonitor() {
+export const SessionConfirmed = createContext(false);
+interface SessionMonitorProps {
+  children: ReactNode;
+}
+export default function SessionMonitor({ children }: SessionMonitorProps) {
+  const [confirmed, setConfirmed] = useState(false);
   const pathname = usePathname();
   useEffect(() => {
     if (pathname.startsWith("/prototype")) return;
@@ -22,7 +27,12 @@ export default function SessionMonitor() {
           cache: "no-store",
           signal: controller.signal,
         });
-        if (response.status === 401 && !controller.signal.aborted) window.location.replace("/");
+        if (controller.signal.aborted) return;
+        if (response.ok) setConfirmed(true);
+        if (response.status === 401) {
+          setConfirmed(false);
+          window.location.replace("/");
+        }
       } catch {
         // A network failure does not mean the session expired.
         lastCheck = 0;
@@ -49,5 +59,5 @@ export default function SessionMonitor() {
       window.removeEventListener("keydown", onActivity);
     };
   }, [pathname]);
-  return null;
+  return <SessionConfirmed.Provider value={confirmed}>{children}</SessionConfirmed.Provider>;
 }
