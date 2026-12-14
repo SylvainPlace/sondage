@@ -1,24 +1,9 @@
 import type { D1Database } from "@cloudflare/workers-types";
 
 import { normalizeEmail } from "@/features/accounts/server/account";
-import { AccountRepository } from "@/features/accounts/server/account-repository";
+import { createCodeRequestHandler, type CodeRequestDependencies } from "./code-request";
 import { hashOpaqueToken } from "@/lib/security/opaque-token";
-import type {
-  EmailProvider,
-  HumanVerificationProvider,
-  IdentityProvider,
-} from "@/lib/services/external-services";
-
-interface RecoveryRequestDependencies {
-  db: D1Database;
-  email: EmailProvider;
-  humanVerification: HumanVerificationProvider;
-  pepper: string;
-  now?: () => Date;
-  createChallengeId?: () => string;
-  createCode?: () => string;
-}
-
+import type { IdentityProvider } from "@/lib/services/external-services";
 interface RecoveryCompleteDependencies {
   db: D1Database;
   identity: Pick<IdentityProvider, "resetPassword">;
@@ -38,80 +23,8 @@ interface ChallengeRow {
   invalidated_at: string | null;
 }
 
-const NEUTRAL_RESPONSE = {
-  ok: true,
-  message: "Si cette adresse correspond à un compte actif, un code vient d’être envoyé.",
-} as const;
-
-export function createPasswordRecoveryRequestHandler(dependencies: RecoveryRequestDependencies) {
-  const now = dependencies.now ?? (() => new Date());
-  const createChallengeId =
-    dependencies.createChallengeId ?? (() => `recovery_${crypto.randomUUID()}`);
-  const createCode = dependencies.createCode ?? createSixDigitCode;
-
-  return async function requestPasswordRecovery(request: Request): Promise<Response> {
-    const body = (await request.json()) as { email?: unknown; turnstileToken?: unknown };
-    if (typeof body.email !== "string" || typeof body.turnstileToken !== "string") {
-      return error("invalid_request", "Requête invalide", 400);
-    }
-
-    try {
-      const verification = await dependencies.humanVerification.verify({
-        token: body.turnstileToken,
-        remoteIp: request.headers.get("cf-connecting-ip") ?? undefined,
-        idempotencyKey: crypto.randomUUID(),
-      });
-      if (!verification.valid)
-        return error("human_verification_failed", "Vérification impossible", 403);
-    } catch {
-      return error(
-        "human_verification_unavailable",
-        "Vérification temporairement indisponible",
-        503,
-      );
-    }
-
-    const emailNormalized = normalizeEmail(body.email);
-    const account = await new AccountRepository(dependencies.db).findByEmail(emailNormalized);
-    if (!account || account.status !== "active" || !account.firebaseUid) {
-      return Response.json(NEUTRAL_RESPONSE, { status: 202 });
-    }
-
-    const requestedAt = now();
-    const challengeId = createChallengeId();
-    const code = createCode();
-    await dependencies.db
-      .prepare(
-        `INSERT INTO verification_challenge (
-          id, account_id, target_email_normalized, purpose, code_hash, requested_at, expires_at
-        ) VALUES (?, ?, ?, 'password_reset', ?, ?, ?)`,
-      )
-      .bind(
-        challengeId,
-        account.id,
-        emailNormalized,
-        await hashOpaqueToken(code, dependencies.pepper),
-        requestedAt.toISOString(),
-        new Date(requestedAt.getTime() + 10 * 60 * 1000).toISOString(),
-      )
-      .run();
-
-    try {
-      await dependencies.email.send({
-        to: emailNormalized,
-        template: "password-reset-code",
-        variables: { code, expiresInMinutes: "10" },
-        idempotencyKey: `password-reset:${challengeId}`,
-      });
-    } catch {
-      await dependencies.db
-        .prepare("UPDATE verification_challenge SET invalidated_at = ? WHERE id = ?")
-        .bind(now().toISOString(), challengeId)
-        .run();
-    }
-
-    return Response.json(NEUTRAL_RESPONSE, { status: 202 });
-  };
+export function createPasswordRecoveryRequestHandler(dependencies: CodeRequestDependencies) {
+  return createCodeRequestHandler(dependencies, "password_reset");
 }
 
 export function createPasswordRecoveryCompleteHandler(dependencies: RecoveryCompleteDependencies) {
@@ -198,12 +111,6 @@ export function createPasswordRecoveryCompleteHandler(dependencies: RecoveryComp
 
     return new Response(null, { status: 204 });
   };
-}
-
-function createSixDigitCode(): string {
-  const values = new Uint32Array(1);
-  crypto.getRandomValues(values);
-  return String((values[0] ?? 0) % 1_000_000).padStart(6, "0");
 }
 
 function error(code: string, message: string, status: number): Response {

@@ -1,35 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  FirebaseIdentityProvider,
-  ResendEmailProvider,
-  TurnstileProvider,
-} from "@/lib/services/cloud-providers";
-
-describe("TurnstileProvider", () => {
-  it("validates the browser token with Cloudflare siteverify", async () => {
-    const fetcher = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(Response.json({ success: true, action: "activation" }));
-    const provider = new TurnstileProvider("turnstile-secret", fetcher);
-
-    await expect(
-      provider.verify({
-        token: "browser-token",
-        remoteIp: "203.0.113.4",
-        idempotencyKey: "request-id",
-      }),
-    ).resolves.toEqual({ valid: true });
-
-    const [url, init] = fetcher.mock.calls[0] ?? [];
-    expect(url).toBe("https://challenges.cloudflare.com/turnstile/v0/siteverify");
-    expect(init?.method).toBe("POST");
-    expect(init?.body?.toString()).toContain("secret=turnstile-secret");
-    expect(init?.body?.toString()).toContain("response=browser-token");
-    expect(init?.body?.toString()).toContain("remoteip=203.0.113.4");
-    expect(init?.body?.toString()).toContain("idempotency_key=request-id");
-  });
-});
+import { FirebaseIdentityProvider, ResendEmailProvider } from "@/lib/services/cloud-providers";
 
 describe("ResendEmailProvider", () => {
   it("uses the global receiver required by the Workers runtime", async () => {

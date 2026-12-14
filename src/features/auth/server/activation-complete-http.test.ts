@@ -28,7 +28,6 @@ describe("POST /api/auth/activation/complete", () => {
     const requestActivation = createActivationRequestHandler({
       db: database.db,
       email: { send: async () => ({ messageId: "email_1" }) },
-      humanVerification: { verify: async () => ({ valid: true }) },
       pepper: "test-pepper",
       now: () => new Date("2026-09-19T09:00:00.000Z"),
       createChallengeId: () => "challenge_1",
@@ -37,7 +36,6 @@ describe("POST /api/auth/activation/complete", () => {
     await requestActivation(
       jsonRequest("/activation/request", {
         email: "alice@example.org",
-        turnstileToken: "turnstile-token",
       }),
     );
     const verifyActivation = createActivationVerifyHandler({

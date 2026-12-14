@@ -1,3 +1,4 @@
+import { dailyCapacitySql, utcDayStart } from "./daily-capacity";
 import type { D1Database } from "@cloudflare/workers-types";
 
 import type { EmailProvider } from "@/lib/services/external-services";
@@ -49,7 +50,7 @@ export interface EmailSchedulerReport {
 export async function runEmailScheduler(input: SchedulerInput): Promise<EmailSchedulerReport> {
   const now = input.now ?? new Date();
   const nowIso = now.toISOString();
-  const startOfDay = `${nowIso.slice(0, 10)}T00:00:00.000Z`;
+  const startOfDay = utcDayStart(now);
   const configuration = await input.db
     .prepare(
       `SELECT reminders_paused, invitations_paused, reminder_daily_limit,
@@ -115,9 +116,9 @@ export async function runEmailScheduler(input: SchedulerInput): Promise<EmailSch
     const reservation = await input.db
       .prepare(
         `UPDATE email_job SET status = 'sending', reserved_at = ?, updated_at = ?
-         WHERE id = ? AND status IN ('pending', 'retry')`,
+         WHERE id = ? AND status IN ('pending', 'retry') AND ${dailyCapacitySql}`,
       )
-      .bind(nowIso, nowIso, job.id)
+      .bind(nowIso, nowIso, job.id, startOfDay, startOfDay)
       .run();
     if (reservation.meta.changes === 1) reserved.push(job);
   }

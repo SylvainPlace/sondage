@@ -15,12 +15,11 @@ Le changement d’adresse et le traitement définitif des suppressions sont
 bloqués pour protéger les comptes du projet Firebase partagé.
 Le cron s’exécute toutes les cinq minutes. Laisser les campagnes en pause
 en dehors de la recette. Le Worker requiert aussi les secrets Firebase Admin,
-la clé Web Firebase, les secrets Resend, `AUTH_TOKEN_PEPPER` et le secret du
-widget Turnstile dédié à sondage-beta.sy-vain001.workers.dev.
+la clé Web Firebase, les secrets Resend, `AUTH_TOKEN_PEPPER`.
+Le plafond journalier de la bêta est de 100 messages par jour UTC, dont 20 places réservées aux codes. Les demandes d’activation et de récupération partagent les mêmes limites glissantes (20 demandes par IP en une heure, 5 codes par adresse en une heure, 60 secondes entre deux codes).
 
 Pour mettre à jour cette bêta depuis une copie propre sans fichiers `.env`,
-sélectionner le compte Cloudflare dans `CLOUDFLARE_ACCOUNT_ID`, renseigner
-`NEXT_PUBLIC_TURNSTILE_SITE_KEY` avec la clé publique du widget dédié puis exécuter
+sélectionner le compte Cloudflare dans `CLOUDFLARE_ACCOUNT_ID` puis exécuter
 chaque étape après avoir vérifié la réussite de la précédente.
 
 ```powershell
@@ -43,7 +42,7 @@ inchangée tant que toutes les cases de la recette ne sont pas approuvées.
 
 - un Worker de préproduction et une base D1 distincte sont configurés dans
   Cloudflare ; leurs identifiants réels ne sont pas stockés dans ce dépôt ;
-- les secrets Firebase, Resend, Turnstile et les deux peppers sont ajoutés avec
+- les secrets Firebase, Resend et les deux peppers sont ajoutés avec
   `wrangler secret put --env staging` ;
 - Google Sheets et l'ancienne application sont placés en lecture seule pendant
   la période de retour arrière convenue ;
@@ -63,7 +62,7 @@ inchangée tant que toutes les cases de la recette ne sont pas approuvées.
 
 ## Recette navigateur
 
-- activation : demande neutre, Turnstile, code, choix du mot de passe ;
+- activation : demande neutre, code, choix du mot de passe ;
 - connexion : succès, erreur volontairement neutre, déconnexion et reconnexion ;
 - contribution : création d'une activité, d'un relevé, puis confirmation ;
 - cockpit : situation actuelle, fraîcheur et historique cohérents ;

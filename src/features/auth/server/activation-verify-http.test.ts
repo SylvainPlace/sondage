@@ -28,7 +28,6 @@ describe("POST /api/auth/activation/verify", () => {
     const requestActivation = createActivationRequestHandler({
       db: database.db,
       email: { send: async () => ({ messageId: "email_1" }) },
-      humanVerification: { verify: async () => ({ valid: true }) },
       pepper: "test-pepper",
       now: () => new Date("2026-09-19T09:00:00.000Z"),
       createChallengeId: () => "challenge_1",
@@ -119,7 +118,7 @@ function activationRequest(): Request {
   return new Request("https://alumni.test/api/auth/activation/request", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email: "alice@example.org", turnstileToken: "turnstile-token" }),
+    body: JSON.stringify({ email: "alice@example.org" }),
   });
 }
 

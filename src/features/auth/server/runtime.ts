@@ -3,11 +3,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { normalizeEmail } from "@/features/accounts/server/account";
 import { hashOpaqueToken } from "@/lib/security/opaque-token";
 import { preproductionIdentity } from "@/lib/services/preproduction";
-import {
-  FirebaseIdentityProvider,
-  ResendEmailProvider,
-  TurnstileProvider,
-} from "@/lib/services/cloud-providers";
+import { FirebaseIdentityProvider, ResendEmailProvider } from "@/lib/services/cloud-providers";
 
 // Only the temporary administrator keeps a local login in preproduction.
 export async function getLoginRuntime() {
@@ -68,9 +64,6 @@ export async function getAuthRuntime() {
         )
       : identity,
     email,
-    humanVerification: new TurnstileProvider(
-      runtimeSecret(env.TURNSTILE_SECRET, "TURNSTILE_SECRET", "local-disabled"),
-    ),
     activationPepper: runtimeSecret(
       env.AUTH_TOKEN_PEPPER,
       "AUTH_TOKEN_PEPPER",

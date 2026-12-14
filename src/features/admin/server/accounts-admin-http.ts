@@ -1,3 +1,4 @@
+import { dailyCapacitySql, utcDayStart } from "@/features/emails/server/daily-capacity";
 import type { D1Database } from "@cloudflare/workers-types";
 
 import { AccountRepository } from "@/features/accounts/server/account-repository";
@@ -187,11 +188,11 @@ export function createAccountsAdminHandler(dependencies: AccountsAdminDependenci
         const requestedAt = now();
         const challengeId = createChallengeId();
         const code = createCode();
-        await dependencies.db
+        const reservation = await dependencies.db
           .prepare(
             `INSERT INTO verification_challenge (
                id, account_id, target_email_normalized, purpose, code_hash, requested_at, expires_at
-             ) VALUES (?, ?, ?, 'email_change', ?, ?, ?)`,
+             ) SELECT ?, ?, ?, 'email_change', ?, ?, ? WHERE ${dailyCapacitySql}`,
           )
           .bind(
             challengeId,
@@ -200,8 +201,15 @@ export function createAccountsAdminHandler(dependencies: AccountsAdminDependenci
             await hashOpaqueToken(code, dependencies.verificationPepper),
             requestedAt.toISOString(),
             new Date(requestedAt.getTime() + 10 * 60 * 1000).toISOString(),
+            utcDayStart(requestedAt),
+            utcDayStart(requestedAt),
           )
           .run();
+        if (!reservation.meta.changes)
+          return Response.json(
+            { error: { code: "daily_limit", message: "Plafond quotidien atteint." } },
+            { status: 429 },
+          );
         try {
           await dependencies.email.send({
             to: emailNormalized,

@@ -41,13 +41,11 @@ describe("password recovery HTTP flow", () => {
     const known = await requestRecovery(
       jsonRequest("/recovery/request", {
         email: "alice@example.org",
-        turnstileToken: "valid-token",
       }),
     );
     const unknown = await requestRecovery(
       jsonRequest("/recovery/request", {
         email: "unknown@example.org",
-        turnstileToken: "valid-token",
       }),
     );
 
@@ -66,7 +64,6 @@ describe("password recovery HTTP flow", () => {
     await recoveryRequestHandler()(
       jsonRequest("/recovery/request", {
         email: "alice@example.org",
-        turnstileToken: "valid-token",
       }),
     );
     await issueSession(new SessionRepository(database.db), {
@@ -122,7 +119,6 @@ describe("password recovery HTTP flow", () => {
           return { messageId: "email_1" };
         },
       },
-      humanVerification: { verify: async () => ({ valid: true }) },
       pepper: "test-pepper",
       now: () => new Date("2026-09-19T09:00:00.000Z"),
       createChallengeId: () => "recovery_1",

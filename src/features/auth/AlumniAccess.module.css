@@ -153,9 +153,7 @@
   cursor: pointer;
 }
 
-.turnstile {
-  min-height: 4.1rem;
-}
+.textButton:disabled { cursor: default; color: var(--nil-text-secondary); }
 
 .success,
 .error {

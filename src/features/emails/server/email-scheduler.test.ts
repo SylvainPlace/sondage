@@ -24,6 +24,26 @@ describe("runEmailScheduler", () => {
 
   afterEach(async () => database.dispose());
 
+  it("counts codes and pending reservations against the global daily limit", async () => {
+    await database.db
+      .prepare(
+        "UPDATE email_configuration SET provider_daily_limit=2, transactional_daily_reserve=0",
+      )
+      .run();
+    await database.db
+      .prepare(
+        "INSERT INTO verification_challenge(id,target_email_normalized,purpose,code_hash,requested_at,expires_at) VALUES('code','user@example.org','activation','hash','2026-09-22T07:00:00.000Z','2026-09-22T07:10:00.000Z')",
+      )
+      .run();
+    await insertJob("invite_1", "invitation", "a@example.org", 200);
+    await insertJob("invite_2", "invitation", "b@example.org", 200);
+    const send = vi.fn(async () => ({ messageId: "ok" }));
+    const input = { db: database.db, email: { send }, now: new Date("2026-09-22T08:00:00.000Z") };
+    expect((await runEmailScheduler(input)).sent).toBe(1);
+    expect((await runEmailScheduler(input)).sent).toBe(0);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the transactional reserve while applying separate invitation and reminder caps", async () => {
     await insertJob("invite_1", "invitation", "a@example.org", 200);
     await insertJob("invite_2", "invitation", "b@example.org", 200);

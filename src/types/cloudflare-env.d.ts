@@ -22,7 +22,6 @@ declare global {
     FIREBASE_PRIVATE_KEY: string;
     RESEND_API_KEY: string;
     RESEND_FROM_EMAIL: string;
-    TURNSTILE_SECRET: string;
     AUTH_TOKEN_PEPPER: string;
     SESSION_TOKEN_PEPPER: string;
   }

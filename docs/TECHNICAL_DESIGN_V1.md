@@ -131,7 +131,7 @@ Invariants principaux :
 
 ### 5.1 Première activation
 
-1. `POST /api/auth/activation/request` reçoit l’email et un jeton Turnstile.
+1. `POST /api/auth/activation/request` reçoit l’email. Les deux parcours de demande de code partagent une limite de 20 demandes par IP et de 5 envois par adresse sur une heure glissante, avec 60 secondes entre deux codes.
 2. La réponse reste identique que l’adresse soit ou non autorisée.
 3. Pour un compte éligible, le serveur crée un code à six chiffres, ne stocke
    que son empreinte et programme l’email Resend.
@@ -311,7 +311,7 @@ bascule demeure nécessaire.
 ## 10. Ordre d’implémentation
 
 1. **Fondations** — migrations, types, dépôts D1, transactions et audit.
-2. **Accès** — Firebase, activation Resend, Turnstile, cookie et sessions.
+2. **Accès** — Firebase, activation Resend, cookie et sessions.
 3. **Contribution** — profil, activités, relevés, avantages et confirmations.
 4. **Reprise** — import reproductible, rapport et comparaison des agrégats.
 5. **Restitution** — cockpit puis explorateur avec tests de confidentialité.
@@ -333,7 +333,6 @@ La configuration cible ajoute :
 - secrets Firebase serveur ;
 - clé Resend ;
 - secret de pepper pour codes et sessions ;
-- clés Turnstile ;
 - déclencheur cron UTC ;
 - worker OpenNext personnalisé avec `fetch` et `scheduled`.
 
@@ -363,7 +362,6 @@ Sources officielles :
 - [Time Travel D1](https://developers.cloudflare.com/d1/reference/time-travel/)
 - [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 - [Worker personnalisé OpenNext](https://opennext.js.org/cloudflare/howtos/custom-worker)
-- [Validation serveur Turnstile](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)
 - [Firebase Authentication](https://firebase.google.com/docs/auth)
 
 ## 13. Points à valider avant développement

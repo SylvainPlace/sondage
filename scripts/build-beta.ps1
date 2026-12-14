@@ -12,9 +12,6 @@ $beta = @($databases | Where-Object { $_.name -eq "alumni_beta" })
 if ($beta.Count -ne 1 -or !$beta[0].uuid) { throw "Base alumni_beta introuvable." }
 $stage.d1_databases[0] | Add-Member -NotePropertyName database_id -NotePropertyValue $beta[0].uuid
 $config | ConvertTo-Json -Depth 20 | Set-Content .wrangler-staging.local.json -Encoding utf8
-if (!$env:NEXT_PUBLIC_TURNSTILE_SITE_KEY -or !$env:NEXT_PUBLIC_TURNSTILE_SITE_KEY.StartsWith("0x")) {
-  throw "Cle publique Turnstile de preproduction manquante."
-}
 $env:NEXT_PUBLIC_ISOLATED_BETA = "false"
 $env:NEXT_PUBLIC_PREPRODUCTION = "true"
 $env:WRANGLER_LOAD_DOT_ENV = "false"

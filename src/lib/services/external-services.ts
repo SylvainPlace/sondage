@@ -30,14 +30,6 @@ export interface EmailProvider {
   send(message: EmailMessage): Promise<{ messageId: string }>;
 }
 
-export interface HumanVerificationProvider {
-  verify(input: {
-    token: string;
-    remoteIp?: string;
-    idempotencyKey: string;
-  }): Promise<{ valid: boolean }>;
-}
-
 export interface ExchangeRate {
   baseCurrency: string;
   quoteCurrency: string;
@@ -57,6 +49,5 @@ export interface ExchangeRateProvider {
 export interface ExternalServices {
   identity: IdentityProvider;
   email: EmailProvider;
-  humanVerification: HumanVerificationProvider;
   exchangeRates: ExchangeRateProvider;
 }

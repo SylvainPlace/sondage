@@ -1,7 +1,6 @@
 "use client";
 
-import Script from "next/script";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 
 import styles from "./AlumniAccess.module.css";
 
@@ -12,28 +11,6 @@ interface ApiError {
   error?: { message?: string };
 }
 
-declare global {
-  interface Window {
-    turnstile?: {
-      render(
-        container: HTMLElement,
-        options: {
-          sitekey: string;
-          action: string;
-          theme: "light";
-          size: "flexible";
-          callback: (token: string) => void;
-          "expired-callback": () => void;
-          "error-callback": () => void;
-        },
-      ): string;
-      reset(widgetId: string): void;
-      remove(widgetId: string): void;
-    };
-  }
-}
-
-const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "0x4AAAAAAE8u33ydjKJIymgp";
 const beta = process.env.NEXT_PUBLIC_ISOLATED_BETA === "true";
 
 export default function AlumniAccess() {
@@ -43,41 +20,20 @@ export default function AlumniAccess() {
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [activationToken, setActivationToken] = useState("");
-  const [turnstileToken, setTurnstileToken] = useState("");
-  const [scriptReady, setScriptReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const turnstileContainer = useRef<HTMLDivElement>(null);
-  const widgetId = useRef<string | null>(null);
-
+  const [secondsLeft, setSecondsLeft] = useState(0);
   useEffect(() => {
-    if (
-      mode === "login" ||
-      activationStep !== "email" ||
-      !scriptReady ||
-      !window.turnstile ||
-      !turnstileContainer.current ||
-      widgetId.current
-    ) {
-      return;
-    }
-
-    const turnstile = window.turnstile;
-    widgetId.current = turnstile.render(turnstileContainer.current, {
-      sitekey: siteKey,
-      action: mode,
-      theme: "light",
-      size: "flexible",
-      callback: setTurnstileToken,
-      "expired-callback": () => setTurnstileToken(""),
-      "error-callback": () => setTurnstileToken(""),
-    });
-    return () => {
-      if (widgetId.current) turnstile.remove(widgetId.current);
-      widgetId.current = null;
-    };
-  }, [activationStep, mode, scriptReady]);
+    if (activationStep !== "code") return;
+    const until = Date.now() + 60_000;
+    const timer = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (!left) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [activationStep]);
 
   function selectMode(nextMode: Mode) {
     setMode(nextMode);
@@ -85,7 +41,6 @@ export default function AlumniAccess() {
     setPassword("");
     setCode("");
     setActivationToken("");
-    setTurnstileToken("");
     setError("");
     setMessage("");
   }
@@ -100,16 +55,12 @@ export default function AlumniAccess() {
 
   async function requestCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!turnstileToken) {
-      setError("Validez d’abord la vérification anti-robot.");
-      return;
-    }
     await run(async () => {
       const result = await api<{ message: string }>(`/api/auth/${mode}/request`, {
         email,
-        turnstileToken,
       });
       setMessage(result.message);
+      setSecondsLeft(60);
       setActivationStep("code");
     });
   }
@@ -150,10 +101,6 @@ export default function AlumniAccess() {
     try {
       await operation();
     } catch (caught) {
-      if (widgetId.current) {
-        setTurnstileToken("");
-        window.turnstile?.reset(widgetId.current);
-      }
       setError(caught instanceof Error ? caught.message : "Une erreur est survenue.");
     } finally {
       setBusy(false);
@@ -163,36 +110,28 @@ export default function AlumniAccess() {
   return (
     <section className={styles.card} aria-labelledby="access-title">
       {!beta && (
-        <>
-          <Script
-            src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-            strategy="afterInteractive"
-            onReady={() => setScriptReady(true)}
-          />
-
-          <div className={styles.tabs} role="tablist" aria-label="Accès alumni">
-            <button
-              type="button"
-              role="tab"
-              disabled={busy}
-              aria-selected={mode !== "activation"}
-              className={mode !== "activation" ? styles.activeTab : ""}
-              onClick={() => selectMode("login")}
-            >
-              Se connecter
-            </button>
-            <button
-              type="button"
-              role="tab"
-              disabled={busy}
-              aria-selected={mode === "activation"}
-              className={mode === "activation" ? styles.activeTab : ""}
-              onClick={() => selectMode("activation")}
-            >
-              Première visite
-            </button>
-          </div>
-        </>
+        <div className={styles.tabs} role="tablist" aria-label="Accès alumni">
+          <button
+            type="button"
+            role="tab"
+            disabled={busy}
+            aria-selected={mode !== "activation"}
+            className={mode !== "activation" ? styles.activeTab : ""}
+            onClick={() => selectMode("login")}
+          >
+            Se connecter
+          </button>
+          <button
+            type="button"
+            role="tab"
+            disabled={busy}
+            aria-selected={mode === "activation"}
+            className={mode === "activation" ? styles.activeTab : ""}
+            onClick={() => selectMode("activation")}
+          >
+            Première visite
+          </button>
+        </div>
       )}
 
       <div className={styles.content}>
@@ -240,7 +179,6 @@ export default function AlumniAccess() {
         {mode !== "login" && activationStep === "email" && (
           <form className={styles.form} onSubmit={requestCode}>
             <EmailField value={email} onChange={setEmail} />
-            <div ref={turnstileContainer} className={styles.turnstile} />
             <SubmitButton busy={busy}>Recevoir mon code</SubmitButton>
           </form>
         )}
@@ -268,10 +206,12 @@ export default function AlumniAccess() {
             <button
               className={styles.textButton}
               type="button"
-              disabled={busy}
+              disabled={busy || secondsLeft > 0}
               onClick={() => selectMode(mode)}
             >
-              Demander un autre code
+              {secondsLeft
+                ? "Autre code disponible dans " + secondsLeft + " s"
+                : "Demander un autre code"}
             </button>
           </form>
         )}
@@ -366,7 +306,7 @@ function activationTitle(step: ActivationStep): string {
 
 function activationHint(step: ActivationStep, email: string): string {
   if (step === "code") {
-    return `Saisissez le code envoyé à ${email || "votre adresse"}. Il reste valable 10 minutes.`;
+    return `Saisissez le dernier code reçu à ${email || "votre adresse"}. Il reste valable 10 minutes.`;
   }
   if (step === "password") return "Choisissez un mot de passe d’au moins 6 caractères.";
   if (step === "complete") return "Vous pouvez désormais accéder à votre espace personnel.";

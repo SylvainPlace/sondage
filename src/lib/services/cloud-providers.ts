@@ -4,46 +4,11 @@ import { normalizeEmail } from "@/features/accounts/server/account";
 import type {
   EmailMessage,
   EmailProvider,
-  HumanVerificationProvider,
   IdentityProvider,
   VerifiedIdentity,
 } from "@/lib/services/external-services";
 
 const FIREBASE_API = "https://identitytoolkit.googleapis.com/v1";
-
-export class TurnstileProvider implements HumanVerificationProvider {
-  constructor(
-    private readonly secret: string,
-    private readonly fetcher: typeof fetch = fetch,
-  ) {}
-
-  async verify(input: {
-    token: string;
-    remoteIp?: string;
-    idempotencyKey: string;
-  }): Promise<{ valid: boolean }> {
-    const body = new URLSearchParams({
-      secret: this.secret,
-      response: input.token,
-      idempotency_key: input.idempotencyKey,
-    });
-    if (input.remoteIp) body.set("remoteip", input.remoteIp);
-
-    const response = await this.fetcher.call(
-      globalThis,
-      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body,
-      },
-    );
-    if (!response.ok) return { valid: false };
-
-    const result = (await response.json()) as { success?: boolean };
-    return { valid: result.success === true };
-  }
-}
 
 export class ResendEmailProvider implements EmailProvider {
   constructor(
