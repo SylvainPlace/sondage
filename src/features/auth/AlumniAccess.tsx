@@ -91,7 +91,7 @@ export default function AlumniAccess() {
     event.preventDefault();
     await run(async () => {
       await api("/api/auth/activation/complete", { activationToken, password });
-      window.location.assign("/profil");
+      window.location.replace("/profil/promotion");
     });
   }
 

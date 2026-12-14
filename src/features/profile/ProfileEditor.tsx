@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 
 import styles from "./ProfileEditor.module.css";
@@ -36,7 +37,13 @@ const emptyProfile: ProfileValue = {
   remindersEnabled: true,
 };
 
-export default function ProfileEditor() {
+interface ProfileEditorProps {
+  firstVisit?: boolean;
+}
+
+export default function ProfileEditor({ firstVisit = false }: ProfileEditorProps) {
+  const router = useRouter();
+  const [loadFailed, setLoadFailed] = useState(false);
   const [profile, setProfile] = useState<ProfileValue>(emptyProfile);
   const [additionalDegrees, setAdditionalDegrees] = useState("");
   const [loading, setLoading] = useState(true);
@@ -62,7 +69,10 @@ export default function ProfileEditor() {
         }
       })
       .catch((caught: unknown) => {
-        if (active) setError(caught instanceof Error ? caught.message : "Une erreur est survenue.");
+        if (active) {
+          setLoadFailed(true);
+          setError(caught instanceof Error ? caught.message : "Une erreur est survenue.");
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -99,6 +109,10 @@ export default function ProfileEditor() {
         setFieldErrors(result.error?.fields ?? {});
         throw new Error(result.error?.message ?? "Le profil n’a pas pu être enregistré.");
       }
+      if (firstVisit) {
+        router.replace("/contribution");
+        return;
+      }
       setProfile(result.profile);
       setAdditionalDegrees(result.profile.additionalDegrees.join("\n"));
       setMessage("Votre profil a bien été enregistré.");
@@ -112,6 +126,13 @@ export default function ProfileEditor() {
   if (loading) {
     return <div className={styles.state}>Ouverture de votre profil…</div>;
   }
+  if (loadFailed)
+    return (
+      <div className={styles.state} role="alert">
+        {error}
+        <a href={firstVisit ? "/profil/promotion" : "/profil"}>Réessayer</a>
+      </div>
+    );
   if (unauthorized) {
     return (
       <div className={styles.state}>
@@ -120,6 +141,49 @@ export default function ProfileEditor() {
       </div>
     );
   }
+
+  const yearField = (
+    <label>
+      <span>
+        Année de diplôme <b>obligatoire</b>
+      </span>
+      <input
+        type="number"
+        inputMode="numeric"
+        placeholder="Ex. 2020"
+        min="1950"
+        max="2200"
+        required
+        value={profile.graduationYear ?? ""}
+        aria-invalid={Boolean(fieldErrors.graduationYear)}
+        onChange={(event) =>
+          setProfile({
+            ...profile,
+            graduationYear: event.target.value ? Number(event.target.value) : null,
+          })
+        }
+      />
+      {fieldErrors.graduationYear && <small>{fieldErrors.graduationYear}</small>}
+    </label>
+  );
+
+  if (firstVisit)
+    return (
+      <form className={styles.welcome} onSubmit={saveProfile}>
+        <div className={styles.fields}>{yearField}</div>
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+        <div className={styles.actions}>
+          <button type="submit" disabled={saving}>
+            {saving ? "Enregistrement…" : "Continuer vers mon activité"}
+            <span aria-hidden="true">→</span>
+          </button>
+        </div>
+      </form>
+    );
 
   return (
     <form className={styles.form} onSubmit={saveProfile} noValidate>
@@ -131,26 +195,7 @@ export default function ProfileEditor() {
         </div>
 
         <div className={styles.fields}>
-          <label>
-            <span>
-              Année de diplôme <b>obligatoire</b>
-            </span>
-            <input
-              type="number"
-              min="1950"
-              max="2200"
-              required
-              value={profile.graduationYear ?? ""}
-              aria-invalid={Boolean(fieldErrors.graduationYear)}
-              onChange={(event) =>
-                setProfile({
-                  ...profile,
-                  graduationYear: event.target.value ? Number(event.target.value) : null,
-                })
-              }
-            />
-            {fieldErrors.graduationYear && <small>{fieldErrors.graduationYear}</small>}
-          </label>
+          {yearField}
 
           <label>
             <span>
