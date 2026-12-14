@@ -49,7 +49,7 @@ export default function AlumniAccess() {
     event.preventDefault();
     await run(async () => {
       await api("/api/auth/login", { email, password });
-      window.location.assign("/profil");
+      window.location.replace("/");
     });
   }
 
